@@ -1,6 +1,6 @@
 #!/bin/bash
 
-logfile="script_run.log"
+logfile=".log"
 > "$logfile"
 
 for script in $(ls *.sh | sort); do
@@ -16,4 +16,3 @@ for script in $(ls *.sh | sort); do
 done
 
 echo "All scripts completed. Logs saved in $logfile."
-

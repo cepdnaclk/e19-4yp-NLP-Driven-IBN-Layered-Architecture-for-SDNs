@@ -1,6 +1,6 @@
 #!/bin/bash
 
-logfile="script_run.log"
+logfile=".log"
 > "$logfile"
 
 for script in $(ls *.sh | sort); do
