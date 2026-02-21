@@ -17,16 +17,23 @@ echo "Logging cleanup process to $LOG_FILE"
 	echo "Cleaning the related tmux sessions"
 	tmux kill-session -t topo_cli
 	
-  echo "Stopping and removing containers, networks, and volumes"
+  echo "Stopping and removing containers, networks, and volumes..."
   docker-compose down
   docker-compose down -v
-
-  echo "Force removing containers if still running"
   container_names=$(grep 'container_name:' docker-compose.yaml | awk '{print $2}')
   for cname in $container_names; do
     if [ ! -z "$cname" ]; then
       echo "Force removing container: $cname"
       docker rm -f "$cname" 2>/dev/null || true
+    fi
+  done
+
+  echo "Removing all containernet host containers..."
+  mn_containers=$(docker ps -aq --filter "name=^mn\\.")
+  for mn_cname in $mn_containers; do
+    if [ ! -z "$mn_cname" ]; then
+      echo "Force removing container: $mn_cname"
+      docker rm -f "$mn_cname" 2>/dev/null || true
     fi
   done
 

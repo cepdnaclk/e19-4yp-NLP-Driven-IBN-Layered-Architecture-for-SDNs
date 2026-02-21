@@ -1,7 +1,10 @@
 *.log
+.cleanup-logs/
+.startup-logs/
+
 **/__hostIpMapping.txt
 **/serverProfile.yaml
-**/clientTrafficProfile.yaml
+../../TopologySetup-Old/03_trafficGenScripts/clientTrafficProfile.yaml
 /01_topologySpecificConfigs/**/dashboard/
 /02_setupScripts/01_init_setup/configs/prometheus.yml
 /02_setupScripts/01_init_setup/configs/datasources/prometheus.yml
