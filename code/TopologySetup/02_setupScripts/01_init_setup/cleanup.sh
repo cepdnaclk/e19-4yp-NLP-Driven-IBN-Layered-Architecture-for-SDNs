@@ -4,9 +4,9 @@ mkdir -p ./.cleanup-logs
 LOG_FILE="./.cleanup-logs/cleanup_$(date +%Y-%m-%d_%H-%M-%S).log"
 
 echo "This will stop and remove ALL Docker containers, including Containernet and ONOS-related networks and volumes."
-read -p "Are you sure you want to continue? [Y/n] " confirm
+read -r -p "Are you sure you want to continue? [Y/n] " confirm
 
-confirm=${confirm,,} # Convert input to lowercase
+confirm=${confirm,,}
 if [[ "$confirm" != "y" && "$confirm" != "yes" && "$confirm" != "" ]]; then
     echo "Cleanup aborted by user."
     exit 1
