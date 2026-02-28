@@ -4,3 +4,4 @@ NER/generate_intents.py
 NER/extracted_texts.txt
 code/Backend/node_modules
 .env
+venv
