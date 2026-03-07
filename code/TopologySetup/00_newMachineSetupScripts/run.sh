@@ -53,7 +53,6 @@ sudo usermod -aG docker $USER
 newgrp docker
 
 echo "[+] Pulling Docker images..."
-docker pull onosproject/onos
 docker pull containernet/containernet
 docker pull prom/prometheus
 docker pull grafana/grafana

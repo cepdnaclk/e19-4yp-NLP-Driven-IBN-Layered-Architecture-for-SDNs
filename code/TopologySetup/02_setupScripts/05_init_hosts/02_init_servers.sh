@@ -3,7 +3,7 @@
 LOG_DIR="$HOME/logs"
 mkdir -p "$LOG_DIR"
 
-SERVER_YAML="serverProfile.yaml"
+SERVER_YAML=".serverProfile.yaml"
 servers=$(grep '^[^[:space:]]' "$SERVER_YAML" | grep -v 'totalHosts' | sed 's/://')
 
 for server in $servers; do

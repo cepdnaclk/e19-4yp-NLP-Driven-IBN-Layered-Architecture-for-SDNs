@@ -38,6 +38,11 @@ echo "Logging cleanup process to $LOG_FILE"
   done
 
   echo "Docker cluster cleanup completed."
+
+  echo "Removing hidden files and folders under TopologySetup..."
+  cd ../../ || exit 1
+  find . -name '.*' -not -name '.' -not -name '..' -not -name '.git' -not -name '.gitignore' -not -name '.log' -not -name '.cleanup-logs' -not -name '.startup-logs' -not -path '*/.cleanup-logs/*' -not -path '*/.startup-logs/*' -exec rm -rf {} +
+  echo "Hidden files cleanup completed."
 } 2>&1 | tee "$LOG_FILE"
 
 echo "Cleanup log saved to $LOG_FILE"

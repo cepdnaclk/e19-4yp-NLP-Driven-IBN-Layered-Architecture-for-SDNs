@@ -1,6 +1,6 @@
 #!/bin/bash
 
-end=$(grep '^totalHosts:' serverProfile.yaml | cut -d':' -f2 | tr -d ' ')
+end=$(grep '^totalHosts:' .serverProfile.yaml | cut -d':' -f2 | tr -d ' ')
 
 for x in $(seq 1 "$end"); do
     echo "Processing mn.d$x ..."

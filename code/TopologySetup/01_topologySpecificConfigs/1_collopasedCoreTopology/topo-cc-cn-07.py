@@ -9,17 +9,17 @@ from mininet.log import info, setLogLevel
 setLogLevel('info')
 info('*** Starting Collapsed Core Topology\n')
 
-net = Containernet(controller=lambda name: RemoteController(name,ip='172.17.0.6',port=6653),switch=OVSSwitch)
+net = Containernet(controller=lambda name: RemoteController(name,ip='172.23.0.2'),switch=OVSSwitch)
 
 info('*** Adding controller\n')
 net.addController('c0')
 
 info('*** Adding docker containers\n')
 d1 = net.addDocker('d1', ip='192.168.0.1/24', dimage="ubuntu22")
-d2 = net.addDocker('d2', ip='192.168.0.2/24', dimage="ubuntu22")
-d3 = net.addDocker('d3', ip='192.168.0.3/24', dimage="ubuntu22")
-d4 = net.addDocker('d4', ip='192.168.0.4/24', dimage="ubuntu22")
-d5 = net.addDocker('d5', ip='192.168.0.5/24', dimage="ubuntu22")
+d2 = net.addDocker('d2', ip='192.168.1.1/24', dimage="ubuntu22")
+d3 = net.addDocker('d3', ip='192.168.1.2/24', dimage="ubuntu22")
+d4 = net.addDocker('d4', ip='192.168.0.2/24', dimage="ubuntu22")
+d5 = net.addDocker('d5', ip='10.0.0.1/8', dimage="ubuntu22")
 
 info('*** Adding switches\n')
 s1 = net.addSwitch('s1',protocols='OpenFlow13')

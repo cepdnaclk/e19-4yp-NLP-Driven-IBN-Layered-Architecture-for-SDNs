@@ -1,8 +1,8 @@
 #!/bin/bash
 
-TOPO_FILE=$(ls ./topo/topo*.py 2>/dev/null | head -n 1)
+TOPO_FILE=$(find ./.topo -maxdepth 1 -name 'topo*.py' | head -n 1)
 if [[ -z "$TOPO_FILE" ]]; then
-  echo "No topo*.py file found in ./topo"
+  echo "No topo*.py file found in ./.topo"
   exit 1
 fi
 

@@ -28,7 +28,7 @@ services:
     image: prom/prometheus
     container_name: prometheus
     volumes:
-      - ./configs:/etc/prometheus
+      - ./.configs:/etc/prometheus
     ports:
       - "9090:9090"
     command:
@@ -42,13 +42,13 @@ services:
     ports:
       - "3000:3000"
     volumes:
-#      - grafana-storage:/var/lib/grafana
-      - ./configs/datasources:/etc/grafana/provisioning/datasources
+      - grafana-storage:/var/lib/grafana
+      - ./.configs/datasources:/etc/grafana/provisioning/datasources
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=admin
     restart: unless-stopped
     network_mode: bridge
 
-#  volumes:
-#    - grafana-storage
+volumes:
+  grafana-storage:

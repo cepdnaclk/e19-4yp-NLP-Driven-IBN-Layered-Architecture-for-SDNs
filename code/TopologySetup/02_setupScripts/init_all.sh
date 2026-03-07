@@ -25,9 +25,9 @@ echo "[*] Switching to ../01_topologySpecificConfigs..."
 cd ../01_topologySpecificConfigs || { echo "[✘] Directory not found."; exit 1; }
 echo "[*] Running topology-specific config scripts with argument '$x'..."
 
-for script in $(find . -maxdepth 1 -type f -name '[0-9][0-9]_*.sh' | sort); do
+for script in $(find . -maxdepth 1 -type f -name '[0-9]*_*.sh' | sort); do
   script=${script#./}
-  echo "→ Running $script with arg '$x'..."
+  echo "Running $script with arg '$x'..."
   bash "$script" "$x"
 done
 
@@ -38,39 +38,39 @@ echo "========================================="
 cd ../02_setupScripts || { echo "[✘] Directory not found."; exit 1; }
 sleep 1
 
-logfile="init_all.log"
+logfile=".init_all.log"
 true > "$logfile"
 
 for dir in $(find . -maxdepth 1 -type d -name '[0-9][0-9]_*' | sort); do
-  echo "Processing directory: $dir"
+  echo "=======================================" | tee -a "$logfile"
+  echo "Processing directory: $dir" | tee -a "$logfile"
+  echo "=======================================" | tee -a "$logfile"
 
+  # Run startup.sh if it exists
   if [[ -f "$dir/startup.sh" ]]; then
-    script="startup.sh"
-  elif [[ -f "$dir/run_all.sh" ]]; then
-    script="run_all.sh"
-  else
-    echo "[!] No startup.sh or run_all.sh found in $dir, skipping."
-    continue
+    echo "→ Running startup.sh in $dir" | tee -a "$logfile"
+    (cd "$dir" && bash startup.sh) 2>&1 | tee -a "$logfile"
+    echo "Finished startup.sh in $dir" | tee -a "$logfile"
   fi
 
-  echo "=======================================" | tee -a "$logfile"
-  echo "Running $script in $dir" | tee -a "$logfile"
-  (
-    cd "$dir"
-    bash "$script"
-  ) 2>&1 | tee -a "$logfile"
-  echo "Finished $script in $dir" | tee -a "$logfile"
-  echo "=======================================" | tee -a "$logfile"
+  # Run all numbered .sh scripts in the directory (sorted)
+  for script in $(find "$dir" -maxdepth 1 -name '[0-9][0-9]_*.sh' | sort); do
+    script_name=$(basename "$script")
+    echo "Running $script_name in $dir" | tee -a "$logfile"
+    (cd "$dir" && bash "$script_name") 2>&1 | tee -a "$logfile"
+    echo "Finished $script_name in $dir" | tee -a "$logfile"
+    echo "------------------------" | tee -a "$logfile"
+  done
 
   next_dir=$(find . -maxdepth 1 -type d -name '[0-9][0-9]_*' | sort | awk -v d="${dir%/}" 'found { print; exit } $0 == d { found=1 }')
 
   if [[ -n "$next_dir" ]]; then
-	 read -r -p "Do you want to proceed to the next stage: $next_dir? (Y/n): " ans
-	 ans=${ans:-Y}  
-		if [[ "$ans" != [Yy] ]]; then
-			echo "Stopping execution by user choice."
-			exit 0
-		fi
+    read -r -p "Do you want to proceed to the next stage: $next_dir? (Y/n): " ans
+    ans=${ans:-Y}
+    if [[ "$ans" != [Yy] ]]; then
+      echo "Stopping execution by user choice."
+      exit 0
+    fi
   else
     echo "No more directories to process."
     break

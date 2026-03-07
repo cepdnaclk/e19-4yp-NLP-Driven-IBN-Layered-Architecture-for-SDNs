@@ -1,10 +1,10 @@
 #!/bin/bash
 
-end=$(grep '^totalHosts:' serverProfile.yaml | cut -d':' -f2 | tr -d ' ')
+end=$(grep '^totalHosts:' .serverProfile.yaml | cut -d':' -f2 | tr -d ' ')
 
-echo "Attaching prometheus server to the monitoring network..."
-docker network connect bridge prometheus
-docker network connect bridge grafana
+#echo "Attaching prometheus server to the monitoring network..."
+#docker network connect bridge prometheus
+#docker network connect bridge grafana
 
 for x in $(seq 1 "$end"); do
   container="mn.d$x"
