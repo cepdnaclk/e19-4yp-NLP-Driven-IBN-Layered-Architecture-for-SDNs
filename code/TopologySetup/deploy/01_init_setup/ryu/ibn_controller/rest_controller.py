@@ -95,6 +95,35 @@ class IBNRestController(ControllerBase):
         stats = self.ibn_app.monitor_manager.get_port_stats(dpid)
         return self._json_response({'dpid': dpid, 'ports': stats})
 
+    # --- ACL and QoS Rules ---
+
+    @route('ibn', ibn_url_base + '/rules/acl', methods=['GET'])
+    def list_acl_rules(self, req, **kwargs):
+        acl_rules = []
+        for dpid in self.ibn_app.datapaths:
+            flows = self.ibn_app.monitor_manager.get_flow_stats(dpid)
+            for flow in flows:
+                pri = flow.get('priority', 0)
+                if 20000 <= pri <= 41999:
+                    flow['dpid'] = dpid
+                    flow['dpid_hex'] = '%016x' % dpid
+                    flow['rule_type'] = 'deny' if flow.get('actions') == [] or not flow.get('actions') else 'allow'
+                    acl_rules.append(flow)
+        return self._json_response({'acl_rules': acl_rules})
+
+    @route('ibn', ibn_url_base + '/rules/qos', methods=['GET'])
+    def list_qos_rules(self, req, **kwargs):
+        qos_rules = []
+        for dpid in self.ibn_app.datapaths:
+            flows = self.ibn_app.monitor_manager.get_flow_stats(dpid)
+            for flow in flows:
+                pri = flow.get('priority', 0)
+                if 10000 <= pri <= 15999:
+                    flow['dpid'] = dpid
+                    flow['dpid_hex'] = '%016x' % dpid
+                    qos_rules.append(flow)
+        return self._json_response({'qos_rules': qos_rules})
+
     # --- Switches ---
 
     @route('ibn', ibn_url_base + '/switches', methods=['GET'])
@@ -130,6 +159,8 @@ class IBNRestController(ControllerBase):
             {'method': 'GET',    'path': '/ibn/intents',              'description': 'List all active intents'},
             {'method': 'GET',    'path': '/ibn/intents/{intent_id}',  'description': 'Get a specific intent'},
             {'method': 'DELETE', 'path': '/ibn/intents/{intent_id}',  'description': 'Delete an intent and its rules'},
+            {'method': 'GET',    'path': '/ibn/rules/acl',             'description': 'List all active ACL flow rules with hit counts'},
+            {'method': 'GET',    'path': '/ibn/rules/qos',             'description': 'List all active QoS flow rules with hit counts'},
             {'method': 'GET',    'path': '/ibn/stats/flows/{dpid}',   'description': 'Flow statistics for a switch'},
             {'method': 'GET',    'path': '/ibn/stats/ports/{dpid}',   'description': 'Port statistics for a switch'},
         ]
