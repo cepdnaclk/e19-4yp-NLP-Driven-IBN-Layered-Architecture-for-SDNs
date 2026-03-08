@@ -15,7 +15,10 @@ RUN pip uninstall -y pip && \
     pip install "setuptools<59" wheel==0.37.1
 RUN pip install --no-build-isolation .
 
+COPY ibn_controller /opt/ryu/ryu/app/ibn_controller
+COPY ibn_controller /usr/local/lib/python3.9/site-packages/ryu/app/ibn_controller
+
 EXPOSE 6653
 EXPOSE 8080
 
-CMD ["ryu-manager", "--verbose", "--ofp-tcp-listen-port", "6653", "--wsapi-port", "8080", "ryu.app.ibn_controller.ibn_app"]
+CMD ["/bin/bash"]

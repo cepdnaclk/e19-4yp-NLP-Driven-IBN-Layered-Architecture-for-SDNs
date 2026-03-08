@@ -11,6 +11,10 @@ open_url() {
     nohup xdg-open "$url" >/dev/null 2>&1 &
 }
 
+# IBN Controller API (Ryu)
+RYU_IP=$(docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' ryu 2>/dev/null || echo "localhost")
+open_url "IBN Controller API" "http://${RYU_IP}:8080/ibn/endpoints"
+
 # Data logs UI (Prometheus)
 open_url "Prometheus Targets Page" "http://localhost:9090/targets"
 
