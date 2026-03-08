@@ -1,0 +1,54 @@
+services:
+  ryu:
+    build: ryu
+    image: custom/ryu
+    container_name: ryu
+    stdin_open: true
+    tty: true
+    ports:
+      - "6653:6653"
+    privileged: true
+    network_mode: bridge
+
+  containernet:
+    image: containernet/containernet
+    container_name: containernet
+    privileged: true
+    pid: "host"
+    stdin_open: true
+    tty: true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - ryu
+    command: /bin/bash
+    network_mode: bridge
+
+  prometheus:
+    image: prom/prometheus
+    container_name: prometheus
+    volumes:
+      - ./.configs:/etc/prometheus
+    ports:
+      - "9090:9090"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+    restart: unless-stopped
+    network_mode: bridge
+
+  grafana:
+    image: grafana/grafana
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-storage:/var/lib/grafana
+      - ./.configs/datasources:/etc/grafana/provisioning/datasources
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    restart: unless-stopped
+    network_mode: bridge
+
+volumes:
+  grafana-storage:
