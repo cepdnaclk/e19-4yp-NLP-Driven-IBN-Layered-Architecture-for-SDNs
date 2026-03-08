@@ -1,7 +1,7 @@
 #!/bin/bash
 
 PHASE="$1"
-PROFILE=".clientTrafficProfile.yaml"
+PROFILE="clientTrafficProfile.yaml"
 
 if [[ "$PHASE" != "regular" && "$PHASE" != "burst" ]] || [[ ! -f "$PROFILE" ]]; then
   echo "Usage: $0 {regular|burst}"

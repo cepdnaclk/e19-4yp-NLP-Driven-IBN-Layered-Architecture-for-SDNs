@@ -1,15 +1,29 @@
 #!/bin/bash
 
 if [[ $# -ne 1 ]]; then
-  echo "Usage: $0 <number between 1-3>"
+  echo "Usage: $0 <topology-id>"
   exit 1
 fi
-case "$1" in
-  1|2|3) ;;
-  *) echo "Invalid input. Please provide 1, 2, or 3."
-     exit 1
-     ;;
-esac
+
+# Validate topology ID exists
+mapfile -t valid_ids < <(find . -maxdepth 1 -type d -name '[0-9]*_*' -printf '%f\n' | sed 's/_.*$//' | sort -n)
+if [[ ${#valid_ids[@]} -eq 0 ]]; then
+  echo "No topology folders found."
+  exit 1
+fi
+
+valid=false
+for id in "${valid_ids[@]}"; do
+  if [[ "$1" == "$id" ]]; then
+    valid=true
+    break
+  fi
+done
+
+if [[ "$valid" == false ]]; then
+  echo "Invalid topology ID: $1. Available: ${valid_ids[*]}"
+  exit 1
+fi
 
 FOLDER=$(find . -maxdepth 1 -type d -name "${1}_*" | sort | head -n 1)
 if [[ -z "$FOLDER" ]]; then

@@ -2,15 +2,42 @@
 
 set -e
 
-read -r -p "Enter a topology ID (allowed: 1, 2, 3) for initialization, or 'c' for cleanup existing topologies: " x
+# Discover available topologies
+mapfile -t topo_dirs < <(find ../config -maxdepth 1 -type d -name '[0-9]*_*' | sort)
+if [[ ${#topo_dirs[@]} -eq 0 ]]; then
+  echo "[✘] No topology folders found in ../config"
+  exit 1
+fi
+
+# Extract topology IDs and names
+topo_ids=()
+topo_names=()
+for dir in "${topo_dirs[@]}"; do
+  basename=$(basename "$dir")
+  id="${basename%%_*}"
+  name="${basename#*_}"
+  topo_ids+=("$id")
+  topo_names+=("$name")
+done
+
+# Display available topologies
+echo "Available topologies:"
+for i in "${!topo_ids[@]}"; do
+  echo "  ${topo_ids[$i]}: ${topo_names[$i]}"
+done
+
+# Build validation regex from available IDs
+valid_ids_regex="^($(IFS=\|; echo "${topo_ids[*]}"))$"
+
+read -r -p "Enter a topology ID ($(IFS=', '; echo "${topo_ids[*]}")) for initialization, or 'c' for cleanup: " x
 if [[ "$x" == "c" || "$x" == "C" ]]; then
   echo "[!] Running cleanup script..."
   cd 01_init_setup || { echo "[✘] Cleanup folder not found."; exit 1; }
   bash cleanup.sh
   exit 0
 fi
-if [[ ! "$x" =~ ^[1-3]$ ]]; then
-  echo "[✘] Invalid input: $x. Must be 1, 2, 3, or 'c'."
+if [[ ! "$x" =~ $valid_ids_regex ]]; then
+  echo "[✘] Invalid input: $x. Must be one of: ${topo_ids[*]}, or 'c'."
   exit 1
 fi
 
@@ -65,9 +92,12 @@ for dir in $(find . -maxdepth 1 -type d -name '[0-9][0-9]_*' | sort); do
   next_dir=$(find . -maxdepth 1 -type d -name '[0-9][0-9]_*' | sort | awk -v d="${dir%/}" 'found { print; exit } $0 == d { found=1 }')
 
   if [[ -n "$next_dir" ]]; then
-    read -r -p "Do you want to proceed to the next stage: $next_dir? (Y/n): " ans
+    read -r -p "Do you want to proceed to the next stage: $next_dir? (Y/n/s): " ans
     ans=${ans:-Y}
-    if [[ "$ans" != [Yy] ]]; then
+    if [[ "$ans" == [Ss] ]]; then
+      echo "Skipping $next_dir"
+      continue
+    elif [[ "$ans" != [Yy] ]]; then
       echo "Stopping execution by user choice."
       exit 0
     fi
