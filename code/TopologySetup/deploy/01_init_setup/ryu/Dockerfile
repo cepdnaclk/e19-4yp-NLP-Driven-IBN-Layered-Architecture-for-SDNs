@@ -16,6 +16,6 @@ RUN pip uninstall -y pip && \
 RUN pip install --no-build-isolation .
 
 EXPOSE 6653
+EXPOSE 8080
 
-CMD ["/bin/bash"]
-#CMD ["ryu-manager", "--verbose", "ryu.app.simple_switch_13"]
+CMD ["ryu-manager", "--verbose", "--ofp-tcp-listen-port", "6653", "--wsapi-port", "8080", "ryu.app.ibn_controller.ibn_app"]
