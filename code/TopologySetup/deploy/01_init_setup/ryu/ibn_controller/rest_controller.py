@@ -191,6 +191,260 @@ class IBNRestController(ControllerBase):
         ]
         return self._json_response({'endpoints': endpoints})
 
+    # --- Swagger UI ---
+
+    @route('ibn', ibn_url_base + '/openapi.json', methods=['GET'])
+    def openapi_spec(self, req, **kwargs):
+        spec = {
+            'openapi': '3.0.3',
+            'info': {
+                'title': 'IBN Controller API',
+                'description': 'Intent-Based Networking REST API for the SDN controller',
+                'version': '1.0.0',
+            },
+            'paths': {
+                '/ibn/health': {
+                    'get': {
+                        'tags': ['System'],
+                        'summary': 'Health check',
+                        'responses': {
+                            '200': {
+                                'description': 'Controller health status',
+                                'content': {'application/json': {'schema': {
+                                    'type': 'object',
+                                    'properties': {
+                                        'status': {'type': 'string', 'example': 'ok'},
+                                        'switches': {'type': 'integer'},
+                                        'intents': {'type': 'integer'},
+                                        'timestamp': {'type': 'number'},
+                                    }
+                                }}}
+                            }
+                        }
+                    }
+                },
+                '/ibn/switches': {
+                    'get': {
+                        'tags': ['System'],
+                        'summary': 'List connected switches',
+                        'responses': {
+                            '200': {
+                                'description': 'List of switches',
+                                'content': {'application/json': {'schema': {
+                                    'type': 'object',
+                                    'properties': {
+                                        'switches': {
+                                            'type': 'array',
+                                            'items': {
+                                                'type': 'object',
+                                                'properties': {
+                                                    'dpid': {'type': 'integer'},
+                                                    'dpid_hex': {'type': 'string'},
+                                                }
+                                            }
+                                        }
+                                    }
+                                }}}
+                            }
+                        }
+                    }
+                },
+                '/ibn/intents': {
+                    'get': {
+                        'tags': ['Intents'],
+                        'summary': 'List all active intents',
+                        'responses': {
+                            '200': {
+                                'description': 'Map of intent IDs to intent summaries',
+                                'content': {'application/json': {'schema': {'type': 'object'}}}
+                            }
+                        }
+                    },
+                    'post': {
+                        'tags': ['Intents'],
+                        'summary': 'Apply a new intent configuration',
+                        'requestBody': {
+                            'required': True,
+                            'content': {
+                                'application/json': {
+                                    'schema': {
+                                        'type': 'object',
+                                        'properties': {
+                                            'config': {
+                                                'type': 'object',
+                                                'properties': {
+                                                    'intent_id': {'type': 'string'},
+                                                    'user_role': {'type': 'string'},
+                                                    'ACL': {
+                                                        'type': 'object',
+                                                        'properties': {
+                                                            'action': {'type': 'string', 'enum': ['allow', 'deny']},
+                                                            'src_ip': {'type': 'string'},
+                                                            'dst_ip': {'type': 'string'},
+                                                            'protocol': {'type': 'string'},
+                                                            'dst_port': {'type': 'integer'},
+                                                        }
+                                                    },
+                                                    'QoS': {
+                                                        'type': 'object',
+                                                        'properties': {
+                                                            'protocol': {'type': 'string'},
+                                                            'tos': {'type': 'integer'},
+                                                            'src_ip': {'type': 'string'},
+                                                            'dst_ip': {'type': 'string'},
+                                                            'min_rate': {'type': 'string'},
+                                                            'max_rate': {'type': 'string'},
+                                                        }
+                                                    },
+                                                }
+                                            }
+                                        }
+                                    },
+                                    'example': {
+                                        'config': {
+                                            'intent_id': 'my-intent-1',
+                                            'user_role': 'user',
+                                            'ACL': {
+                                                'action': 'allow',
+                                                'src_ip': '192.168.1.0/24',
+                                                'dst_ip': '10.0.0.0/8',
+                                                'protocol': 'tcp',
+                                                'dst_port': 80,
+                                            },
+                                            'QoS': {
+                                                'protocol': 'tcp',
+                                                'tos': 72,
+                                                'src_ip': '192.168.1.0/24',
+                                                'dst_ip': '10.0.0.0/8',
+                                                'min_rate': '1Mbps',
+                                                'max_rate': '10Mbps',
+                                            },
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        'responses': {
+                            '201': {'description': 'Intent applied successfully', 'content': {'application/json': {'schema': {'type': 'object'}}}},
+                            '400': {'description': 'Invalid request', 'content': {'application/json': {'schema': {'type': 'object', 'properties': {'error': {'type': 'string'}}}}}},
+                        }
+                    }
+                },
+                '/ibn/intents/{intent_id}': {
+                    'get': {
+                        'tags': ['Intents'],
+                        'summary': 'Get a specific intent',
+                        'parameters': [{'name': 'intent_id', 'in': 'path', 'required': True, 'schema': {'type': 'string'}}],
+                        'responses': {
+                            '200': {'description': 'Intent details', 'content': {'application/json': {'schema': {'type': 'object'}}}},
+                            '404': {'description': 'Intent not found'},
+                        }
+                    },
+                    'delete': {
+                        'tags': ['Intents'],
+                        'summary': 'Delete an intent and its rules',
+                        'parameters': [{'name': 'intent_id', 'in': 'path', 'required': True, 'schema': {'type': 'string'}}],
+                        'responses': {
+                            '200': {'description': 'Intent deleted', 'content': {'application/json': {'schema': {'type': 'object'}}}},
+                            '404': {'description': 'Intent not found'},
+                        }
+                    }
+                },
+                '/ibn/rules/acl': {
+                    'get': {
+                        'tags': ['Rules'],
+                        'summary': 'List all active ACL flow rules with hit counts',
+                        'responses': {
+                            '200': {'description': 'ACL rules', 'content': {'application/json': {'schema': {
+                                'type': 'object',
+                                'properties': {'acl_rules': {'type': 'array', 'items': {'type': 'object'}}}
+                            }}}}
+                        }
+                    }
+                },
+                '/ibn/rules/qos': {
+                    'get': {
+                        'tags': ['Rules'],
+                        'summary': 'List all active QoS flow rules with hit counts',
+                        'responses': {
+                            '200': {'description': 'QoS rules', 'content': {'application/json': {'schema': {
+                                'type': 'object',
+                                'properties': {'qos_rules': {'type': 'array', 'items': {'type': 'object'}}}
+                            }}}}
+                        }
+                    }
+                },
+                '/ibn/stats/flows/{dpid}': {
+                    'get': {
+                        'tags': ['Stats'],
+                        'summary': 'Flow statistics for a switch',
+                        'parameters': [{'name': 'dpid', 'in': 'path', 'required': True, 'schema': {'type': 'integer'}}],
+                        'responses': {
+                            '200': {'description': 'Flow stats', 'content': {'application/json': {'schema': {'type': 'object'}}}},
+                            '400': {'description': 'Invalid dpid'},
+                            '404': {'description': 'Switch not found'},
+                        }
+                    }
+                },
+                '/ibn/stats/ports/{dpid}': {
+                    'get': {
+                        'tags': ['Stats'],
+                        'summary': 'Port statistics for a switch',
+                        'parameters': [{'name': 'dpid', 'in': 'path', 'required': True, 'schema': {'type': 'integer'}}],
+                        'responses': {
+                            '200': {'description': 'Port stats', 'content': {'application/json': {'schema': {'type': 'object'}}}},
+                            '400': {'description': 'Invalid dpid'},
+                            '404': {'description': 'Switch not found'},
+                        }
+                    }
+                },
+                '/ibn/endpoints': {
+                    'get': {
+                        'tags': ['System'],
+                        'summary': 'List all available API endpoints',
+                        'responses': {
+                            '200': {'description': 'Endpoint listing', 'content': {'application/json': {'schema': {'type': 'object'}}}}
+                        }
+                    }
+                },
+            }
+        }
+        return self._json_response(spec)
+
+    @route('ibn', ibn_url_base + '/ui', methods=['GET'])
+    def swagger_ui(self, req, **kwargs):
+        html = '''<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>IBN Controller API</title>
+    <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+    <style>
+        html { box-sizing: border-box; overflow-y: scroll; }
+        *, *:before, *:after { box-sizing: inherit; }
+        body { margin: 0; background: #fafafa; }
+    </style>
+</head>
+<body>
+    <div id="swagger-ui"></div>
+    <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+    <script>
+        SwaggerUIBundle({
+            url: window.location.origin + "/ibn/openapi.json",
+            dom_id: "#swagger-ui",
+            presets: [
+                SwaggerUIBundle.presets.apis,
+                SwaggerUIBundle.SwaggerUIStandalonePreset
+            ],
+            layout: "BaseLayout",
+            deepLinking: true,
+            defaultModelsExpandDepth: -1,
+        });
+    </script>
+</body>
+</html>'''
+        return Response(content_type='text/html', text=html)
+
     # --- Helpers ---
 
     def _parse_dpid(self, dpid_str):
