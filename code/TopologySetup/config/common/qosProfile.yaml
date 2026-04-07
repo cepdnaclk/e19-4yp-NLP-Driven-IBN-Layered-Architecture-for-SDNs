@@ -1,41 +1,41 @@
 voip:
   tos: 184
   duration: 60
-  bandwidth: 1G
+  bandwidth: 100K
   protocol: udp
 
 video:
   tos: 136
   duration: 60
-  bandwidth: 9.5G
+  bandwidth: 500K
   protocol: tcp
 
 http:
   tos: 72
   duration: 60
-  bandwidth: 8G
+  bandwidth: 300K
   protocol: tcp
 
 db:
   tos: 32
   duration: 20
-  bandwidth: 6G
+  bandwidth: 200K
   protocol: tcp
 
 ssh:
   tos: 64
   duration: 60
-  bandwidth: 4G
+  bandwidth: 80K
   protocol: tcp
 
 mail:
   tos: 192
   duration: 60
-  bandwidth: 5G
+  bandwidth: 150K
   protocol: tcp
 
 ftp:
   tos: 40
   duration: 25
-  bandwidth: 9G
+  bandwidth: 400K
   protocol: tcp
