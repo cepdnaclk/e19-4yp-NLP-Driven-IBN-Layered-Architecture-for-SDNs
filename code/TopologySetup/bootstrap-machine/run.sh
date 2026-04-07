@@ -35,6 +35,19 @@ echo \
 sudo apt update
 sudo apt install -y docker-ce docker-ce-cli containerd.io
 
+echo "[+] Installing Open vSwitch..."
+sudo apt install -y openvswitch-switch
+sudo modprobe openvswitch
+
+echo "[+] Configuring Docker DNS..."
+sudo mkdir -p /etc/docker
+sudo tee /etc/docker/daemon.json > /dev/null <<EOF
+{
+  "dns": ["8.8.8.8", "8.8.4.4", "168.63.129.16"]
+}
+EOF
+# Note: 168.63.129.16 is Azure's DNS resolver (for Azure VMs)
+
 echo "[+] Enabling Docker..."
 sudo systemctl enable docker
 sudo systemctl start docker
