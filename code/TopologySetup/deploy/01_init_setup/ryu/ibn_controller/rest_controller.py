@@ -155,7 +155,32 @@ class IBNRestController(ControllerBase):
             {'method': 'GET',    'path': '/ibn/endpoints',             'description': 'List all available API endpoints'},
             {'method': 'GET',    'path': '/ibn/health',                'description': 'Health check'},
             {'method': 'GET',    'path': '/ibn/switches',              'description': 'List connected switches'},
-            {'method': 'POST',   'path': '/ibn/intents',              'description': 'Apply a new intent configuration'},
+            {
+                'method': 'POST',
+                'path': '/ibn/intents',
+                'description': 'Apply a new intent configuration',
+                'sample_body': {
+                    'config': {
+                        'intent_id': 'my-intent-1',
+                        'user_role': 'user',
+                        'ACL': {
+                            'action': 'allow',
+                            'src_ip': '192.168.1.0/24',
+                            'dst_ip': '10.0.0.0/8',
+                            'protocol': 'tcp',
+                            'dst_port': 80
+                        },
+                        'QoS': {
+                            'protocol': 'tcp',
+                            'tos': 72,
+                            'src_ip': '192.168.1.0/24',
+                            'dst_ip': '10.0.0.0/8',
+                            'min_rate': '1Mbps',
+                            'max_rate': '10Mbps'
+                        }
+                    }
+                }
+            },
             {'method': 'GET',    'path': '/ibn/intents',              'description': 'List all active intents'},
             {'method': 'GET',    'path': '/ibn/intents/{intent_id}',  'description': 'Get a specific intent'},
             {'method': 'DELETE', 'path': '/ibn/intents/{intent_id}',  'description': 'Delete an intent and its rules'},
