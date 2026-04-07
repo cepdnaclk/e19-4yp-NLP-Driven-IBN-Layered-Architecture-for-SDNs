@@ -193,7 +193,7 @@ class IBNRestController(ControllerBase):
 
     # --- Swagger UI ---
 
-    @route('ibn', ibn_url_base + '/openapi.json', methods=['GET'])
+    @route('ibn', ibn_url_base + '/openapi', methods=['GET'])
     def openapi_spec(self, req, **kwargs):
         spec = {
             'openapi': '3.0.3',
@@ -430,7 +430,7 @@ class IBNRestController(ControllerBase):
     <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
     <script>
         SwaggerUIBundle({
-            url: window.location.origin + "/ibn/openapi.json",
+            url: window.location.origin + "/ibn/openapi",
             dom_id: "#swagger-ui",
             presets: [
                 SwaggerUIBundle.presets.apis,
