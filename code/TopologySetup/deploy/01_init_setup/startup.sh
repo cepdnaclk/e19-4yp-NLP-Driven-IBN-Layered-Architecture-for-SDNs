@@ -3,6 +3,10 @@
 mkdir -p ./.startup-logs
 LOG_FILE="./.startup-logs/startup_$(date +%Y-%m-%d_%H-%M-%S).log"
 
+echo "Ensuring Docker networking is ready..."
+sudo systemctl restart docker
+sudo ip link set docker0 up
+
 echo "Running docker-compose ..."
 docker-compose up -d
 
