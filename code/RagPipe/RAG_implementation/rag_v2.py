@@ -35,7 +35,7 @@ if not DEEPSEEK_API_KEY:
 
 # queriying the knowledge base and retrieving the additional context
 
-query = "Block all UDP traffic originating from 192.168.1.1"
+# query = "Block all UDP traffic originating from 192.168.1.1"
 
 chat_history = [
     SystemMessage(content="You are a helpful network policy expert.")
@@ -108,9 +108,9 @@ def retriever_agent(query, use_reranking: bool = True, rerank_top_k: int = 3, re
 
 
 model = ChatDeepSeek(
-    model="deepseek-chat",
+    model="deepseek-reasoner",
     api_key=DEEPSEEK_API_KEY,
-    base_url="https://api.deepseek.com/v1",
+    base_url="https://api.deepseek.com",
     temperature=0.1, # Adjust temperature for creativity
 )
 
@@ -135,11 +135,6 @@ def template_generator_agent(user_intent, context, acl_rules, system_timestamp):
             "bandwidth": "<BANDWIDTH_THRESHOLD>", // e.g., "5Mbps"
             "jitter": "<JITTER_THRESHOLD>", // e.g., "30ms", use milliseconds only
             "priority": "<PRIORITY_LEVEL>", // default: "low"
-            "time_constraints": {{
-                "start": "<START_TIME>", 
-                "end": "<END_TIME>",    
-                "days": ["<DAY_1>", "<DAY_2>"] 
-        }}
         }},
         "ACL": {{
             "rules": [
@@ -152,10 +147,6 @@ def template_generator_agent(user_intent, context, acl_rules, system_timestamp):
                 "protocols": ["<ALLOW_PROTOCOL_1>", "<ALLOW_PROTOCOL_2>"] // default: ["HTTP"]
                 }}
             ],
-            "schedule": {{
-                "start": "<ACL_START_TIME>", 
-                "end": "<ACL_END_TIME>"      
-        }}
         }},
         "LOGS": {{
             "filters": [
@@ -268,9 +259,9 @@ if __name__ == "__main__":
     user_query = "Prioritize HTTP traffic reaching the HTTP server at 192.168.0.1"
     system_timestamp = datetime.now().isoformat()
     retrieved_context = retriever_agent(user_query)
-    acl_rules = acl_retriever_agent("http://10.40.19.248:8181/onos/v1/acl/rules")
-    print("acl rules:", acl_rules)
-    output = template_generator_agent(user_query, retrieved_context, acl_rules, system_timestamp)
+    # acl_rules = acl_retriever_agent("http://10.40.19.248:8181/onos/v1/acl/rules")
+    # print("acl rules:", acl_rules)
+    output = template_generator_agent(user_query, retrieved_context, "none", system_timestamp)
     print("=== AI RESPONSE ===")
     print(output)
 
