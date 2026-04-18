@@ -3,12 +3,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-N = 2  # Number of runs per query
+N = 10  # Number of runs per query
 
 SCRIPT_DIR = Path(__file__).parent
 SCRIPT = SCRIPT_DIR / "rag_v4_report.py"
 QUERIES_FILE = SCRIPT_DIR / "queries.txt"
-
 
 def read_queries(path):
     """Parse a file of comma-separated quoted queries. Multi-line is supported."""

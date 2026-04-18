@@ -1,31 +1,17 @@
 """
 rag_v2_report.py
 
-Runs the rag_v2 (DeepSeek) single-model RAG pipeline, sends the raw reasoning +
-JSON response to a formatter LLM, and saves a clean markdown report.
+Runs the rag_v2 (DeepSeek) single-model RAG pipeline and saves DeepSeek's raw
+response directly as a markdown file.
 """
 import argparse
-import json
-import os
-import requests
 from datetime import datetime
 from pathlib import Path
-from dotenv import load_dotenv
 
 import rag_v2
 from rag_v2 import retriever_agent, template_generator_agent
 
 RESULTS_DIR = Path(__file__).parent / "results_deepseek"
-
-load_dotenv()
-LLM_URL = os.getenv("LLM_URL")
-LLM_WORKFLOW_ID_SINGLE = os.getenv("LLM_WORKFLOW_ID_SINGLE")
-LLM_TOKEN = os.getenv("LLM_TOKEN")
-
-if not LLM_URL or not LLM_WORKFLOW_ID_SINGLE or not LLM_TOKEN:
-    raise EnvironmentError(
-        "[ERROR] LLM_URL, LLM_WORKFLOW_ID_SINGLE, and LLM_TOKEN must be set in .env"
-    )
 
 
 def reset_chat_history():
@@ -34,95 +20,13 @@ def reset_chat_history():
         rag_v2.chat_history[:] = [rag_v2.chat_history[0]]
 
 
-def run_single_model(query):
-    """Run rag_v2 pipeline (retriever + DeepSeek template generator) and return raw response."""
+def generate_report(query):
+    """Run one rag_v2 pipeline and return DeepSeek's raw response."""
+    print("[INFO] Running rag_v2 pipeline (retriever + DeepSeek)...")
     reset_chat_history()
     context = retriever_agent(query)
     system_timestamp = datetime.now().isoformat()
-    response = template_generator_agent(query, context, "none", system_timestamp)
-    return {
-        "query": query,
-        "system_timestamp": system_timestamp,
-        "model": "deepseek-reasoner",
-        "provider": "DeepSeek",
-        "response": response,
-    }
-
-
-FORMATTER_PROMPT = """You are a formatting assistant. Below is the output of a single-model LLM inference run where DeepSeek produced a reasoning + JSON network policy config for a user query.
-
-Produce a clean markdown report with:
-
-1. A top-level header showing the user query, model, provider, and timestamp.
-2. A section titled `## Reasoning` with the model's reasoning as readable prose. Strip any stray `\\json` or backtick markers from the original text.
-3. A section titled `## JSON Configuration` containing the config in a fenced ```json code block, pretty-printed with 2-space indent.
-
-Do not add any text outside this report. Do not invent fields that are not in the raw response.
-
----
-
-User query: {query}
-Model: {model} ({provider})
-Timestamp: {timestamp}
-
-Raw model response:
-{response}
-"""
-
-
-def call_single_llm(prompt_text):
-    payload = json.dumps({
-        "workflow_id": LLM_WORKFLOW_ID_SINGLE,
-        "query": prompt_text,
-        "is_persistence_allowed": False,
-        "modelparams": {
-            "anthropic_direct.claude-v4.5-sonnet": {
-                "budget_tokens": "2048",
-                "max_tokens": "64000",
-                "enable_websearch": "False",
-                "top_k": "250",
-                "temperature": "0.1",
-                "enable_reasoning": "False",
-            }
-        },
-        "input_variables": {},
-        "conversation_id": None,
-    })
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"bearer {LLM_TOKEN}",
-    }
-    response = requests.post(LLM_URL, headers=headers, data=payload)
-    if not response.ok:
-        print(f"[ERROR] {response.status_code}: {response.text}")
-        response.raise_for_status()
-    return response.json()
-
-
-def extract_formatted_text(single_llm_response):
-    answer = single_llm_response.get("result", {}).get("answer", {})
-    if isinstance(answer, dict):
-        return "\n\n".join(str(v) for v in answer.values())
-    return str(answer)
-
-
-def generate_report(query):
-    """Run one full rag_v2 → formatter pipeline and return the markdown report."""
-    print("[INFO] Step 1/3: Running rag_v2 pipeline (retriever + DeepSeek)...")
-    raw = run_single_model(query)
-
-    print("[INFO] Step 2/3: Building formatter prompt...")
-    format_prompt = FORMATTER_PROMPT.format(
-        query=raw["query"],
-        model=raw["model"],
-        provider=raw["provider"],
-        timestamp=raw["system_timestamp"],
-        response=raw["response"],
-    )
-
-    print("[INFO] Step 3/3: Sending to single-model formatter...")
-    formatted_response = call_single_llm(format_prompt)
-    return extract_formatted_text(formatted_response)
+    return template_generator_agent(query, context, "none", system_timestamp)
 
 
 def save_report(report, batch_dir, run_index):
@@ -133,7 +37,7 @@ def save_report(report, batch_dir, run_index):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run the rag_v2 (DeepSeek) formatter report")
+    parser = argparse.ArgumentParser(description="Run the rag_v2 (DeepSeek) RAG pipeline")
     parser.add_argument(
         "query",
         type=str,
