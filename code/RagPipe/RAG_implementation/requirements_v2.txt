@@ -3,3 +3,9 @@ langchain-community
 sentence-transformers
 faiss-cpu
 requests
+langchain-huggingface
+langchain-deepseek
+jsonschema
+python-multipart
+scikit-learn
+python-dotenv

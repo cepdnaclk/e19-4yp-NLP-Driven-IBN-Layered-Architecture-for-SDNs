@@ -1,13 +1,21 @@
 import json
+import os
 import requests
 from datetime import datetime
+from dotenv import load_dotenv
 from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
 
 # --- Config ---
-OPEN_ARENA_URL = "https://aiopenarena.thomsonreuters.com/v3/inference"
-OPEN_ARENA_WORKFLOW_ID = "27bb41d4-140b-4f8d-9179-bc57f3efbd62"
-OPEN_ARENA_TOKEN = ""
+load_dotenv()
+LLM_URL = os.getenv("LLM_URL")
+LLM_WORKFLOW_ID = os.getenv("LLM_WORKFLOW_ID_SINGLE")
+LLM_TOKEN = os.getenv("LLM_TOKEN")
+
+if not LLM_URL or not LLM_WORKFLOW_ID or not LLM_TOKEN:
+    raise EnvironmentError(
+        "[ERROR] LLM_URL, LLM_WORKFLOW_ID_SINGLE, and LLM_TOKEN must be set in .env"
+    )
 
 # --- Load vector store ---
 vector_store_path = "faiss_index_v2"
@@ -112,9 +120,9 @@ prompt = PROMPT_TEMPLATE.format(
 )
 
 
-def call_open_arena(prompt_text, token):
+def call_llm(prompt_text, token):
     payload = json.dumps({
-        "workflow_id": OPEN_ARENA_WORKFLOW_ID,
+        "workflow_id": LLM_WORKFLOW_ID,
         "query": prompt_text,
         "is_persistence_allowed": True,
         "modelparams": {
@@ -136,12 +144,12 @@ def call_open_arena(prompt_text, token):
         "Authorization": f"bearer {token}",
     }
 
-    response = requests.post(OPEN_ARENA_URL, headers=headers, data=payload)
+    response = requests.post(LLM_URL, headers=headers, data=payload)
     response.raise_for_status()
     return response.json()
 
 
-# Call OpenArena LLM
-print("[INFO] Calling OpenArena...")
-result = call_open_arena(prompt, OPEN_ARENA_TOKEN)
+# Call LLM
+print("[INFO] Calling LLM...")
+result = call_llm(prompt, LLM_TOKEN)
 print(json.dumps(result, indent=2))

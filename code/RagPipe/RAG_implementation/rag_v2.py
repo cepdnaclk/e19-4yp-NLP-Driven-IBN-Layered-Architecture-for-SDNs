@@ -134,7 +134,7 @@ def template_generator_agent(user_intent, context, acl_rules, system_timestamp):
             "latency": "<LATENCY_THRESHOLD>", // e.g., "50ms"
             "bandwidth": "<BANDWIDTH_THRESHOLD>", // e.g., "5Mbps"
             "jitter": "<JITTER_THRESHOLD>", // e.g., "30ms", use milliseconds only
-            "priority": "<PRIORITY_LEVEL>", // default: "low"
+            "priority": "<PRIORITY_LEVEL>" // default: "low"
         }},
         "ACL": {{
             "rules": [
@@ -146,7 +146,7 @@ def template_generator_agent(user_intent, context, acl_rules, system_timestamp):
                 "destination_port": "<DESTINATION_PORT>", // default: null or array
                 "protocols": ["<ALLOW_PROTOCOL_1>", "<ALLOW_PROTOCOL_2>"] // default: ["HTTP"]
                 }}
-            ],
+            ]
         }},
         "LOGS": {{
             "filters": [

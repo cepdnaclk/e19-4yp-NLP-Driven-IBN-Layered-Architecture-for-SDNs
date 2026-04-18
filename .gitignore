@@ -5,3 +5,5 @@ NER/extracted_texts.txt
 code/Backend/node_modules
 .env
 venv
+code/RagPipe/RAG_implementation/results/
+code/RagPipe/RAG_implementation/results_deepseek/

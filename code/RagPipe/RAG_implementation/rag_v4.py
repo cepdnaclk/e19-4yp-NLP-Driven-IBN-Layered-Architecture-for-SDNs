@@ -1,13 +1,30 @@
 import json
+import logging
+import os
 import requests
 from datetime import datetime
+from dotenv import load_dotenv
 from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
+from document_reranker import create_reranker
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 # --- Config ---
-OPEN_ARENA_URL = "https://aiopenarena.thomsonreuters.com/v3/inference"
-OPEN_ARENA_WORKFLOW_ID = "d97d058b-af17-40b5-bafb-f0e0f8f0719b"
-OPEN_ARENA_TOKEN = ""
+load_dotenv()
+LLM_URL = os.getenv("LLM_URL")
+LLM_WORKFLOW_ID = os.getenv("LLM_WORKFLOW_ID_MULTI")
+LLM_TOKEN = os.getenv("LLM_TOKEN")
+
+if not LLM_URL or not LLM_WORKFLOW_ID or not LLM_TOKEN:
+    raise EnvironmentError(
+        "[ERROR] LLM_URL, LLM_WORKFLOW_ID_MULTI, and LLM_TOKEN must be set in .env"
+    )
+
+# Initialize re-ranker for document re-ranking
+reranker = create_reranker()
 
 # Models to enable (all others will be disabled)
 ENABLED_MODELS = [
@@ -108,19 +125,66 @@ embedding_model = HuggingFaceEmbeddings(model_name="sentence-transformers/all-mp
 print("[INFO] Loading FAISS index from disk...")
 vector_store = FAISS.load_local(vector_store_path, embedding_model, allow_dangerous_deserialization=True)
 
-query = "Block all UDP traffic originating from 192.168.1.1"
-
-print(f"[QUERY] {query}")
-retrieved_docs = vector_store.similarity_search_with_score(query, k=3)
-
-context = "\n\n".join([
-    f"Intent: {doc.page_content}\nConfig: {json.dumps(doc.metadata['config'])}"
-    for doc, _ in retrieved_docs
-])
-
 system_timestamp = datetime.now().isoformat()
 
-print(f"[INFO] Retrieved {len(retrieved_docs)} documents from knowledge base")
+
+def retriever_agent(query, use_reranking: bool = True, rerank_top_k: int = 3, rerank_threshold: float = None):
+    """
+    Retrieve relevant documents from vector store with optional re-ranking.
+
+    Args:
+        query: Search query
+        use_reranking: Whether to re-rank retrieved documents
+        rerank_top_k: Number of top documents to return after re-ranking
+        rerank_threshold: Minimum relevance score threshold (0-1)
+
+    Returns:
+        Formatted context string with retrieved documents
+    """
+    logger.info(f"[INFO] Retrieving documents for query: {query}")
+
+    # Retrieve more documents initially for re-ranking
+    k_initial = max(rerank_top_k * 2, 10) if use_reranking else rerank_top_k
+    retrieved_docs_with_scores = vector_store.similarity_search_with_score(query, k=k_initial)
+
+    logger.info(f"[INFO] Retrieved {len(retrieved_docs_with_scores)} initial documents")
+
+    # Extract documents (without scores for re-ranker)
+    retrieved_docs = [doc for doc, _ in retrieved_docs_with_scores]
+
+    # Re-rank if enabled
+    if use_reranking and reranker.is_available():
+        logger.info("[INFO] Re-ranking documents using cross-encoder...")
+        reranked_docs = reranker.rerank(
+            query,
+            retrieved_docs,
+            top_k=rerank_top_k,
+            threshold=rerank_threshold,
+        )
+
+        # Log re-ranking scores
+        for i, (doc, score) in enumerate(reranked_docs[:3], 1):
+            logger.info(f"[INFO] Rank {i}: Score={score:.4f}, Content={doc.page_content[:80]}...")
+
+        retrieved_docs = [doc for doc, _ in reranked_docs]
+    else:
+        if not use_reranking:
+            logger.info("[INFO] Re-ranking disabled")
+        else:
+            logger.warning("[WARNING] Re-ranker not available, using semantic search order")
+        retrieved_docs = retrieved_docs[:rerank_top_k]
+
+    # Format context
+    context = "\n\n".join([
+        f"Intent: {doc.page_content}\nConfig: {json.dumps(doc.metadata.get('config', {}))}"
+        for doc in retrieved_docs
+    ])
+
+    logger.info(f"[INFO] Context formatted with {len(retrieved_docs)} documents")
+    return context
+
+
+system_timestamp = datetime.now().isoformat()
 
 PROMPT_TEMPLATE = """
 You are a network policy expert.
@@ -128,51 +192,42 @@ You are a network policy expert.
 The target output must strictly follow **this JSON schema**:
 
 {{
-  "intent": "<Rephrase the user intent in natural language>",
-  "config": {{
-    "intent_id": "<Generate a unique INTENT_ID or leave empty>",
-    "user_role": "<USER_ROLE>", // default: "admin"
-    "timestamp": "<current timestamp in ISO format>",
-    "QOS": {{
-      "application": "<APPLICATION>", // default: "Web Browsing"
-      "category": "<TRAFFIC_CATEGORY>", // default: "web"
-      "latency": "<LATENCY_THRESHOLD>", // e.g., "50ms"
-      "bandwidth": "<BANDWIDTH_THRESHOLD>", // e.g., "5Mbps"
-      "jitter": "<JITTER_THRESHOLD>", // e.g., "30ms"
-      "priority": "<PRIORITY_LEVEL>", // default: "low"
-      "time_constraints": {{
-        "start": "<START_TIME>", // default: now
-        "end": "<END_TIME>",     // default: 1 hour later
-        "days": ["<DAY_1>", "<DAY_2>"] // default: ["Today"]
-      }}
-    }},
-    "ACL": {{
-      "rules": [
-        {{
-          "action": "<ACTION>", // "allow" or "deny"
-          "source_ip": "<SOURCE_IP>", // default: "0.0.0.0/0"
-          "destination_ip": "<DESTINATION_IP>", // default: "0.0.0.0/0"
-          "source_port": "<SOURCE_PORT>", // default: "any"
-          "destination_port": "<DESTINATION_PORT>", // default: "any"
-          "protocols": ["<ALLOW_PROTOCOL_1>", "<ALLOW_PROTOCOL_2>"] // default: ["HTTP"]
+    "intent": "<Rephrase the user intent in natural language>",
+    "config": {{
+        "intent_id": "<Generate a unique identifier that includes the current timestamp (e.g., INT-<YYYYMMDDHHMMSS>>",
+        "user_role": "<USER_ROLE>", // default: "admin"
+        "timestamp": {system_timestamp},
+        "QOS": {{
+            "application": "<APPLICATION>", // default: "Web Browsing"
+            "protocol": "<TRAFFIC_PROTOCOL>", // default=>"http"; "video", "voip", "ftp", "mail", "db", "ssh"
+            "latency": "<LATENCY_THRESHOLD>", // e.g., "50ms"
+            "bandwidth": "<BANDWIDTH_THRESHOLD>", // e.g., "5Mbps"
+            "jitter": "<JITTER_THRESHOLD>", // e.g., "30ms", use milliseconds only
+            "priority": "<PRIORITY_LEVEL>" // default: "low"
+        }},
+        "ACL": {{
+            "rules": [
+                {{
+                "action": "<ACTION>", // "allow" or "deny"
+                "source_ip": "<SOURCE_IP>", // default: "0.0.0.0/0"
+                "destination_ip": "<DESTINATION_IP>", // default: "0.0.0.0/0"
+                "source_port": "<SOURCE_PORT>", // default: null 
+                "destination_port": "<DESTINATION_PORT>", // default: null or array
+                "protocols": ["<ALLOW_PROTOCOL_1>", "<ALLOW_PROTOCOL_2>"] // default: ["HTTP"]
+                }}
+            ]
+        }},
+        "LOGS": {{
+            "filters": [
+                {{
+                "hosts": "<HOST_IP>",
+                "ports": "<FILTER_PORT>", 
+                "application": "<FILTER_APPLICATION>", 
+                "time_window": "<TIME_WINDOW>" 
+                }}
+            ]
         }}
-      ],
-      "schedule": {{
-        "start": "<ACL_START_TIME>", // default: now
-        "end": "<ACL_END_TIME>"      // default: 24h later
-      }}
-    }},
-    "LOGS": {{
-      "filters": [
-        {{
-          "hosts": "<HOST_IP>", // default: "any"
-          "ports": "<FILTER_PORT>", // default: "any"
-          "application": "<FILTER_APPLICATION>", // default: "any"
-          "time_window": "<TIME_WINDOW>" // default: "5min"
-        }}
-      ]
     }}
-  }}
 }}
 
 ---
@@ -193,18 +248,12 @@ The target output must strictly follow **this JSON schema**:
 - For irrelevant sections, keep the key but return an empty object {{}} or empty list [].
 """
 
-# Build the prompt
-prompt = PROMPT_TEMPLATE.format(
-    context=context,
-    user_intent=query,
-)
 
-
-def call_open_arena(prompt_text, token, enabled_models):
+def call_llm(prompt_text, token, enabled_models):
     disabled = [m for m in ALL_MODELS if m not in enabled_models]
 
     payload = json.dumps({
-        "workflow_id": OPEN_ARENA_WORKFLOW_ID,
+        "workflow_id": LLM_WORKFLOW_ID,
         "query": prompt_text,
         "is_persistence_allowed": False,
         "modelparams": ALL_MODELS,
@@ -218,7 +267,7 @@ def call_open_arena(prompt_text, token, enabled_models):
         "Authorization": f"bearer {token}",
     }
 
-    response = requests.post(OPEN_ARENA_URL, headers=headers, data=payload)
+    response = requests.post(LLM_URL, headers=headers, data=payload)
     if not response.ok:
         print(f"[ERROR] {response.status_code}: {response.text}")
         response.raise_for_status()
@@ -228,9 +277,9 @@ def call_open_arena(prompt_text, token, enabled_models):
 def print_results(result):
     if isinstance(result, dict):
         for model_key, model_response in result.items():
-            print(f"\n{'='*80}")
+            print(f"\n{'=' * 80}")
             print(f"  MODEL: {model_key}")
-            print(f"{'='*80}")
+            print(f"{'=' * 80}")
             if isinstance(model_response, dict):
                 text = model_response.get("response", model_response.get("text", str(model_response)))
                 print(text)
@@ -240,7 +289,21 @@ def print_results(result):
         print(json.dumps(result, indent=2))
 
 
-# Call OpenArena with multiple LLMs
-print(f"\n[INFO] Calling OpenArena with models: {', '.join(ENABLED_MODELS)}")
-result = call_open_arena(prompt, OPEN_ARENA_TOKEN, ENABLED_MODELS)
-print_results(result)
+def run_multi_model(query):
+    """Run the multi-model RAG pipeline for a query and return the raw API response."""
+    context = retriever_agent(query)
+    print(context)
+    prompt = PROMPT_TEMPLATE.format(context=context, user_intent=query, system_timestamp=system_timestamp)
+    return call_llm(prompt, LLM_TOKEN, ENABLED_MODELS)
+
+
+def main():
+    query = "Block all UDP traffic originating from 192.168.1.1"
+    print(f"[QUERY] {query}")
+    print(f"\n[INFO] Calling LLM with models: {', '.join(ENABLED_MODELS)}")
+    result = run_multi_model(query)
+    print_results(result)
+
+
+if __name__ == "__main__":
+    main()
