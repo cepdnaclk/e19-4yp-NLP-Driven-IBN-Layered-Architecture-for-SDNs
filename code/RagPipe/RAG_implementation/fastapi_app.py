@@ -10,7 +10,8 @@ from datetime import datetime
 
 
 # Import your RAG functions
-from rag_v2 import retriever_agent, template_generator_agent, acl_retriever_agent
+from rag_v2 import retriever_agent, template_generator_agent, acl_retriever_agent, generate_and_validate
+from config_validator import ConfigValidator, validate_and_fix
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -37,6 +38,9 @@ app.add_middleware(
 # Pydantic models for request/response
 class QueryRequest(BaseModel):
     message: str
+    use_reranking: bool = True
+    rerank_top_k: int = 3
+    rerank_threshold: Optional[float] = None
 
 class IntentRequest(BaseModel):
     intent: str
@@ -70,6 +74,15 @@ class HealthResponse(BaseModel):
     status: str
     timestamp: str
     version: str
+
+class ValidationResponse(BaseModel):
+    is_valid: bool
+    config: Optional[Dict[str, Any]]
+    errors: list
+    warnings: list
+    error_count: int
+    warning_count: int
+    config_summary: Dict[str, Any]
 
 @app.post("/store-intent", response_model=IntentResponse)
 async def store_intent(request: IntentRequest):
@@ -236,19 +249,38 @@ async def health_check():
 @app.post("/chat")
 async def process_query_simple(request: QueryRequest):
     """
-    Simplified endpoint that returns only the generated configuration
+    Simplified endpoint that returns only the generated configuration.
+    Supports optional re-ranking for improved retrieval quality.
     """
     try:
         logger.info(f"Processing query: {request.message}")
+        logger.info(f"Re-ranking: {request.use_reranking}, Top-K: {request.rerank_top_k}")
         
-        # Retrieve context and ACL rules
-        retrieved_context = retriever_agent(request.message)
+        # Retrieve context with optional re-ranking
+        retrieved_context = retriever_agent(
+            request.message,
+            use_reranking=request.use_reranking,
+            rerank_top_k=request.rerank_top_k,
+            rerank_threshold=request.rerank_threshold
+        )
         acl_rules = acl_retriever_agent(ACL_URL)
         timestamp = datetime.now().isoformat()
-        # Generate configuration
-        raw_output = template_generator_agent(request.message, retrieved_context, acl_rules,timestamp)
+        
+        # Generate configuration with validation
+        is_valid, config, validation_result = generate_and_validate(
+            request.message, 
+            retrieved_context, 
+            acl_rules, 
+            timestamp
+        )
+        
+        if not is_valid:
+            logger.warning(f"Generated config has validation issues: {validation_result['errors']}")
+        
         return {
-            "response": raw_output,
+            "is_valid": is_valid,
+            "config": config,
+            "validation": validation_result,
             "timestamp": timestamp,
         }
             
@@ -287,6 +319,55 @@ async def get_acl_rules(acl_url: Optional[str] = ACL_URL):
     except Exception as e:
         logger.error(f"Error retrieving ACL rules: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+@app.post("/validate", response_model=ValidationResponse)
+async def validate_config(request: IntentRequest):
+    """
+    Validate a configuration against the schema
+    """
+    try:
+        config = {
+            "intent": request.intent,
+            "config": request.config
+        }
+        
+        validator = ConfigValidator()
+        is_valid, validation_result = validator.validate(config)
+        
+        logger.info(f"Validation result: is_valid={is_valid}, errors={validation_result['error_count']}, warnings={validation_result['warning_count']}")
+        
+        return ValidationResponse(
+            is_valid=is_valid,
+            config=config,
+            errors=validation_result['errors'],
+            warnings=validation_result['warnings'],
+            error_count=validation_result['error_count'],
+            warning_count=validation_result['warning_count'],
+            config_summary=validation_result['config_summary']
+        )
+    except Exception as e:
+        logger.error(f"Error validating config: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to validate config: {str(e)}")
+
+@app.post("/validate-raw")
+async def validate_raw_response(request: QueryRequest):
+    """
+    Validate raw LLM response (extract JSON and validate)
+    """
+    try:
+        is_valid, config, validation_result = validate_and_fix(request.message)
+        
+        logger.info(f"Raw response validation: is_valid={is_valid}")
+        
+        return {
+            "is_valid": is_valid,
+            "config": config,
+            "validation": validation_result,
+            "timestamp": datetime.now().isoformat()
+        }
+    except Exception as e:
+        logger.error(f"Error validating raw response: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to validate response: {str(e)}")
 
 if __name__ == "__main__":
     uvicorn.run(

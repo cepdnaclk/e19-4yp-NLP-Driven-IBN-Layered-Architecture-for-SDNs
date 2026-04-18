@@ -9,3 +9,8 @@ faiss-cpu
 python-dotenv
 requests
 transformers
+langchain-huggingface
+langchain-deepseek
+jsonschema
+python-multipart
+scikit-learn
