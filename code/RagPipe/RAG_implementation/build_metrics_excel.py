@@ -88,11 +88,14 @@ def derive_output_path(results_dir, report_type):
 
 def build_index(results_dir):
     per_query_runs = defaultdict(dict)
+    files_scanned = 0
+    files_with_metrics = 0
 
     for folder, md_path, text in walk_results(results_dir):
+        files_scanned += 1
         query = extract_query(text)
         if not query:
-            print(f"[WARN] No query found in {md_path}")
+            # Single-model (DeepSeek) files have no query or metrics — skip silently
             continue
         metrics = parse_summary_table(text)
         if not metrics:
@@ -100,6 +103,13 @@ def build_index(results_dir):
             continue
         run_id = (folder.name, md_path.stem)
         per_query_runs[query][run_id] = metrics
+        files_with_metrics += 1
+
+    if files_scanned and not files_with_metrics:
+        print(
+            f"[WARN] Scanned {files_scanned} files but none contain a summary metrics table."
+        )
+        print("[WARN] This is expected for DeepSeek (rag_v2) results, which don't capture metrics.")
 
     model_data = defaultdict(lambda: defaultdict(dict))
     for query, run_map in per_query_runs.items():

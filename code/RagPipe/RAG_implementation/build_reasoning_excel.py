@@ -7,6 +7,7 @@ Builds an Excel workbook with one tab per model: rows = queries,
 columns = Query + Run 1..N.
 """
 import argparse
+import csv
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -22,6 +23,35 @@ MAX_CELL_CHARS = 32000
 
 QUERY_RE = re.compile(r"\*\*User Query:\*\*\s*(.+)")
 JSON_BLOCK_RE = re.compile(r"```json\s*\n(.*?)\n```", re.DOTALL)
+DEEPSEEK_JSON_RE = re.compile(r"\\json\s*\n(.*?)\n\\", re.DOTALL)
+DEEPSEEK_JSON_OPEN_RE = re.compile(r"\\json")
+JSON_CONFIG_HEADER_RE = re.compile(
+    r"(?:\*\*)?JSON Configuration:?(?:\*\*)?",
+    re.IGNORECASE,
+)
+
+
+def load_queries_txt():
+    path = SCRIPT_DIR / "queries.txt"
+    if not path.exists():
+        return []
+    out = []
+    with open(path, newline="", encoding="utf-8") as f:
+        for row in csv.reader(f, skipinitialspace=True):
+            for cell in row:
+                cell = cell.strip()
+                if cell:
+                    out.append(cell)
+    return out
+
+
+def query_from_folder(folder_name, queries_list):
+    m = re.match(r"query(\d+)_", folder_name)
+    if m:
+        idx = int(m.group(1)) - 1
+        if 0 <= idx < len(queries_list):
+            return queries_list[idx]
+    return f"[Unknown query: {folder_name}]"
 
 
 def extract_query(text):
@@ -31,9 +61,7 @@ def extract_query(text):
 
 def parse_models(text):
     """
-    Find `### <key>` sections. A section runs from its heading until the
-    next `### ` or `## ` heading (or EOF). Only sections containing a
-    ```json``` block are treated as model responses.
+    Multi-model (rag_v4) first, fall back to single-model DeepSeek.
     """
     heading_re = re.compile(r"^###\s+(.+?)\s*$", re.MULTILINE)
     stop_re = re.compile(r"^(?:###\s+|##\s+)", re.MULTILINE)
@@ -46,14 +74,44 @@ def parse_models(text):
         body = text[body_start:stop.start()] if stop else text[body_start:]
         if JSON_BLOCK_RE.search(body):
             models[key] = body
-    return models
+
+    if models:
+        return models
+
+    if (
+        JSON_BLOCK_RE.search(text)
+        or DEEPSEEK_JSON_RE.search(text)
+        or DEEPSEEK_JSON_OPEN_RE.search(text)
+        or JSON_CONFIG_HEADER_RE.search(text)
+    ):
+        return {"deepseek": text}
+
+    return {}
+
+
+LEADING_REASONING_MARKER = re.compile(
+    r"^(?:\*\*)?Explanation/Reasoning:?(?:\*\*)?\s*\n",
+    re.IGNORECASE,
+)
+TRAILING_JSON_CONFIG_MARKER = re.compile(
+    r"(?:\*\*)?JSON Configuration:?(?:\*\*)?\s*$",
+    re.IGNORECASE,
+)
 
 
 def extract_reasoning(body):
-    """Return the prose before the first ```json``` block."""
-    m = JSON_BLOCK_RE.search(body)
+    """Prose before the JSON payload. Strips DeepSeek section markers if present."""
+    m = (
+        JSON_BLOCK_RE.search(body)
+        or DEEPSEEK_JSON_RE.search(body)
+        or DEEPSEEK_JSON_OPEN_RE.search(body)
+        or JSON_CONFIG_HEADER_RE.search(body)
+    )
     text = body[: m.start()] if m else body
-    return text.strip()
+    text = text.strip()
+    text = LEADING_REASONING_MARKER.sub("", text, count=1).strip()
+    text = TRAILING_JSON_CONFIG_MARKER.sub("", text).strip()
+    return text
 
 
 def walk_results(results_dir):
@@ -77,13 +135,13 @@ def derive_output_path(results_dir, report_type):
 
 
 def build_index(results_dir):
+    queries_list = load_queries_txt()
     per_query_runs = defaultdict(dict)
 
     for folder, md_path, text in walk_results(results_dir):
         query = extract_query(text)
         if not query:
-            print(f"[WARN] No query found in {md_path}")
-            continue
+            query = query_from_folder(folder.name, queries_list)
         models = parse_models(text)
         if not models:
             print(f"[WARN] No model sections in {md_path}")

@@ -6,6 +6,7 @@ model's first JSON block per run, and builds an Excel workbook with one tab
 per model. Each tab: rows = unique queries; columns = Query + Run 1 .. Run N.
 """
 import argparse
+import csv
 import json
 import re
 from collections import defaultdict
@@ -23,6 +24,54 @@ MAX_CELL_CHARS = 32000
 
 QUERY_RE = re.compile(r"\*\*User Query:\*\*\s*(.+)")
 JSON_BLOCK_RE = re.compile(r"```json\s*\n(.*?)\n```", re.DOTALL)
+DEEPSEEK_JSON_RE = re.compile(r"\\json\s*\n(.*?)\n\\", re.DOTALL)
+DEEPSEEK_JSON_OPEN_RE = re.compile(r"\\json")
+JSON_CONFIG_HEADER_RE = re.compile(
+    r"(?:\*\*)?JSON Configuration:?(?:\*\*)?",
+    re.IGNORECASE,
+)
+
+
+def _extract_balanced_json(text, start):
+    """From `start`, find the first '{' and return the matching balanced object."""
+    i = text.find("{", start)
+    if i < 0:
+        return ""
+    depth = 0
+    for j in range(i, len(text)):
+        c = text[j]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return text[i : j + 1]
+    return ""
+
+
+def load_queries_txt():
+    """Read ./queries.txt (comma-separated quoted queries) next to the script."""
+    path = SCRIPT_DIR / "queries.txt"
+    if not path.exists():
+        return []
+    out = []
+    with open(path, newline="", encoding="utf-8") as f:
+        for row in csv.reader(f, skipinitialspace=True):
+            for cell in row:
+                cell = cell.strip()
+                if cell:
+                    out.append(cell)
+    return out
+
+
+def query_from_folder(folder_name, queries_list):
+    """Map folder like 'query3_20260419_005902' → queries_list[2]."""
+    m = re.match(r"query(\d+)_", folder_name)
+    if m:
+        idx = int(m.group(1)) - 1
+        if 0 <= idx < len(queries_list):
+            return queries_list[idx]
+    return f"[Unknown query: {folder_name}]"
 
 
 def extract_query(text):
@@ -32,10 +81,8 @@ def extract_query(text):
 
 def parse_models(text):
     """
-    Scan the whole document for `### <key>` sections. A section runs from its
-    heading until the next `### ` or `## ` heading (or EOF). Only sections
-    whose body contains a ```json block are treated as model responses — this
-    filters out things like `### Failed Model` under a `## Notes` heading.
+    Returns {model_key: body}. Tries multi-model (rag_v4) first; falls back to
+    single-model (DeepSeek / rag_v2) which becomes one 'deepseek' entry.
     """
     heading_re = re.compile(r"^###\s+(.+?)\s*$", re.MULTILINE)
     stop_re = re.compile(r"^(?:###\s+|##\s+)", re.MULTILINE)
@@ -48,17 +95,45 @@ def parse_models(text):
         body = text[body_start:stop.start()] if stop else text[body_start:]
         if JSON_BLOCK_RE.search(body):
             models[key] = body
-    return models
+
+    if models:
+        return models
+
+    # Fallback: any file with a JSON payload counts as single-model (DeepSeek)
+    if (
+        JSON_BLOCK_RE.search(text)
+        or DEEPSEEK_JSON_RE.search(text)
+        or DEEPSEEK_JSON_OPEN_RE.search(text)
+        or JSON_CONFIG_HEADER_RE.search(text)
+    ):
+        return {"deepseek": text}
+
+    return {}
 
 
 def extract_first_json_block(body):
+    """Pull a JSON payload. Handles ```json fences, `\\json ... \\` markers, and
+    a `\\json` opener without a closing marker (falls back to balanced braces)."""
+    raw = None
     m = JSON_BLOCK_RE.search(body)
-    if not m:
+    if m:
+        raw = m.group(1).strip()
+    if raw is None:
+        m = DEEPSEEK_JSON_RE.search(body)
+        if m:
+            raw = m.group(1).strip()
+    if raw is None:
+        m = DEEPSEEK_JSON_OPEN_RE.search(body)
+        if m:
+            raw = _extract_balanced_json(body, m.end()).strip()
+    if raw is None:
+        m = JSON_CONFIG_HEADER_RE.search(body)
+        if m:
+            raw = _extract_balanced_json(body, m.end()).strip()
+    if not raw:
         return ""
-    raw = m.group(1).strip()
     try:
-        parsed = json.loads(raw)
-        return json.dumps(parsed, indent=2, ensure_ascii=False)
+        return json.dumps(json.loads(raw), indent=2, ensure_ascii=False)
     except json.JSONDecodeError:
         return raw
 
@@ -95,13 +170,13 @@ def build_index(results_dir):
       model_data:    {model_key: {query: {run_id: json_str}}} — cell lookup
     run_id = (folder_name, run_filename_stem)
     """
+    queries_list = load_queries_txt()
     per_query_runs = defaultdict(dict)
 
     for folder, md_path, text in walk_results(results_dir):
         query = extract_query(text)
         if not query:
-            print(f"[WARN] No query found in {md_path}")
-            continue
+            query = query_from_folder(folder.name, queries_list)
         models = parse_models(text)
         if not models:
             print(f"[WARN] No model sections in {md_path}")
