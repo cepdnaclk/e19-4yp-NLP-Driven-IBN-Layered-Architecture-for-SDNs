@@ -127,7 +127,7 @@ The target output must strictly follow **this JSON schema**:
     "timestamp": {system_timestamp},
     "QOS": {{
       "application": "<APPLICATION>", // default: "Web Browsing"
-      "category": "<TRAFFIC_CATEGORY>", // default: "web"
+      "protocol": "<TRAFFIC_PROTOCOL>", // default=>"http"; "video", "voip", "ftp", "mail", "db", "ssh"
       "latency": "<LATENCY_THRESHOLD>", // e.g., "50ms"
       "bandwidth": "<BANDWIDTH_THRESHOLD>", // e.g., "5Mbps"
       "jitter": "<JITTER_THRESHOLD>", // e.g., "30ms"
