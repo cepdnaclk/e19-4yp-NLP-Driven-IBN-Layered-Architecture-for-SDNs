@@ -68,6 +68,13 @@ sleep 1
 logfile=".init_all.log"
 true > "$logfile"
 
+# Every script below is piped through `tee`, so the pipeline's exit status is
+# tee's (always 0) and `set -e` never sees a failure — that is how a 1-of-5-host
+# topology previously reached "executed successfully". Read PIPESTATUS instead:
+# warn on any nonzero exit, and hard-stop for the scripts listed here, whose
+# failure means every later stage would only misconfigure things in silence.
+CRITICAL_SCRIPTS=("03_wait_for_hosts.sh")
+
 for dir in $(find . -maxdepth 1 -type d -name '[0-9][0-9]_*' | sort); do
   echo "=======================================" | tee -a "$logfile"
   echo "Processing directory: $dir" | tee -a "$logfile"
@@ -85,6 +92,20 @@ for dir in $(find . -maxdepth 1 -type d -name '[0-9][0-9]_*' | sort); do
     script_name=$(basename "$script")
     echo "Running $script_name in $dir" | tee -a "$logfile"
     (cd "$dir" && bash "$script_name") 2>&1 | tee -a "$logfile"
+    status=${PIPESTATUS[0]}
+
+    if [[ $status -ne 0 ]]; then
+      echo "[!] $script_name exited with status $status" | tee -a "$logfile"
+      for critical in "${CRITICAL_SCRIPTS[@]}"; do
+        if [[ "$script_name" == "$critical" ]]; then
+          echo "[✘] $script_name is required. Stopping before the later stages" | tee -a "$logfile"
+          echo "    misconfigure a half-built deployment." | tee -a "$logfile"
+          echo "    Inspect the topology with: tmux attach -t topo_cli" | tee -a "$logfile"
+          exit 1
+        fi
+      done
+    fi
+
     echo "Finished $script_name in $dir" | tee -a "$logfile"
     echo "------------------------" | tee -a "$logfile"
   done

@@ -66,7 +66,10 @@ for ip in "${ips[@]}"; do
 done
 agent_targets="${agent_targets%\\n}"
 
-sed -i "s|          - x.x.x.x|$(echo -e "$agent_targets")|" "./__prom/prometheus-agent.yml"
+# Pass the "\n" escapes through to sed and let it expand them in the
+# replacement. Expanding them here (echo -e) puts raw newlines inside the
+# s||| command and sed aborts with "unterminated `s' command".
+sed -i "s|          - x.x.x.x|$agent_targets|" "./__prom/prometheus-agent.yml"
 
 echo "Generated prometheus-agent.yml with ${#ips[@]} targets"
 

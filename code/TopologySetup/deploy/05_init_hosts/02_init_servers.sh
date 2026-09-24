@@ -4,7 +4,10 @@ LOG_DIR="$HOME/logs"
 mkdir -p "$LOG_DIR"
 
 SERVER_YAML=".serverProfile.yaml"
-servers=$(grep '^[^[:space:]]' "$SERVER_YAML" | grep -v 'totalHosts' | sed 's/://')
+# Host keys are the only unindented lines that do not start with "-"; matching
+# bare '^[^[:space:]]' also picks up the "- voip: [16390,...]" service lines,
+# which then word-split into phantom servers ("-", "voip", "[16390,...]").
+servers=$(grep -E '^[^[:space:]-]' "$SERVER_YAML" | grep -v 'totalHosts' | sed 's/://')
 
 for server in $servers; do
   services=$(awk -v srv="$server" '

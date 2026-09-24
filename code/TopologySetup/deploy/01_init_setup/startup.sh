@@ -8,7 +8,12 @@ sudo systemctl restart docker
 sudo ip link set docker0 up
 
 echo "Running docker-compose ..."
-docker-compose up -d
+# --build is required: the ryu service declares both `build:` and `image:`, so
+# without it compose reuses whatever custom/ryu image already exists and edits
+# to ryu/ibn_controller/*.py never reach the running controller (symptom:
+# newly-added routes such as /ibn/ui return 404). Layers are cached, so this is
+# cheap when the source has not changed.
+docker-compose up -d --build
 
 if [ $? -ne 0 ]; then
     echo "Failed to start docker-compose services."

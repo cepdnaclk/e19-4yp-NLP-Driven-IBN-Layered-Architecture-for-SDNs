@@ -18,6 +18,12 @@ services:
     pid: "host"
     stdin_open: true
     tty: true
+    environment:
+      # The docker CLI bundled in the containernet image is 20.10.7 (API 1.41),
+      # which modern daemons reject ("client version 1.41 is too old").
+      # Containernet shells out to that CLI to start each host's shell, so
+      # without this every net.addDocker() hangs forever waiting for a prompt.
+      - DOCKER_API_VERSION=1.44
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
