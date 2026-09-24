@@ -6,6 +6,8 @@ from ryu.app.wsgi import Response
 from ryu.app.wsgi import route
 
 from . import ibn_instance_name
+from . import protocol_map
+from .protocol_map import in_priority_range
 
 ibn_url_base = '/ibn'
 
@@ -104,7 +106,7 @@ class IBNRestController(ControllerBase):
             flows = self.ibn_app.monitor_manager.get_flow_stats(dpid)
             for flow in flows:
                 pri = flow.get('priority', 0)
-                if 20000 <= pri <= 41999:
+                if in_priority_range(pri, protocol_map.ACL_PRIORITY_RANGE):
                     flow['dpid'] = dpid
                     flow['dpid_hex'] = '%016x' % dpid
                     flow['rule_type'] = 'deny' if flow.get('actions') == [] or not flow.get('actions') else 'allow'
@@ -118,7 +120,7 @@ class IBNRestController(ControllerBase):
             flows = self.ibn_app.monitor_manager.get_flow_stats(dpid)
             for flow in flows:
                 pri = flow.get('priority', 0)
-                if 10000 <= pri <= 15999:
+                if in_priority_range(pri, protocol_map.QOS_PRIORITY_RANGE):
                     flow['dpid'] = dpid
                     flow['dpid_hex'] = '%016x' % dpid
                     qos_rules.append(flow)
@@ -135,6 +137,17 @@ class IBNRestController(ControllerBase):
                 'dpid_hex': '%016x' % dpid,
             })
         return self._json_response({'switches': switches})
+
+    # --- Topology ---
+
+    @route('ibn', ibn_url_base + '/topology', methods=['GET'])
+    def get_topology(self, req, **kwargs):
+        try:
+            graph = self.ibn_app.topology_manager.build_graph()
+        except Exception as e:
+            self.ibn_app.logger.exception('Failed to build topology graph')
+            return self._error_response(500, 'Topology unavailable: %s' % e)
+        return self._json_response(graph)
 
     # --- Health ---
 
@@ -155,6 +168,7 @@ class IBNRestController(ControllerBase):
             {'method': 'GET',    'path': '/ibn/endpoints',             'description': 'List all available API endpoints'},
             {'method': 'GET',    'path': '/ibn/health',                'description': 'Health check'},
             {'method': 'GET',    'path': '/ibn/switches',              'description': 'List connected switches'},
+            {'method': 'GET',    'path': '/ibn/topology',              'description': 'Switches, links and hosts as Node Graph nodes/edges'},
             {
                 'method': 'POST',
                 'path': '/ibn/intents',
@@ -243,6 +257,25 @@ class IBNRestController(ControllerBase):
                                                 }
                                             }
                                         }
+                                    }
+                                }}}
+                            }
+                        }
+                    }
+                },
+                '/ibn/topology': {
+                    'get': {
+                        'tags': ['System'],
+                        'summary': 'Discovered topology as Grafana Node Graph nodes/edges',
+                        'responses': {
+                            '200': {
+                                'description': 'Nodes (switches, hosts), edges (links) and a summary',
+                                'content': {'application/json': {'schema': {
+                                    'type': 'object',
+                                    'properties': {
+                                        'nodes': {'type': 'array', 'items': {'type': 'object'}},
+                                        'edges': {'type': 'array', 'items': {'type': 'object'}},
+                                        'summary': {'type': 'object'},
                                     }
                                 }}}
                             }

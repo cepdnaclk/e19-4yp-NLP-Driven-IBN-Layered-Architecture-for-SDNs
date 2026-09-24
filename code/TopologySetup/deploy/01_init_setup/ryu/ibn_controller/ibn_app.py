@@ -11,6 +11,7 @@ from .intent_store import IntentStore
 from .acl_manager import ACLManager
 from .qos_manager import QoSManager
 from .monitor_manager import MonitorManager
+from .topology_manager import TopologyManager
 from .rest_controller import IBNRestController
 from . import ibn_instance_name
 
@@ -27,6 +28,8 @@ class IBNController(simple_switch_13.SimpleSwitch13):
         self.acl_manager = ACLManager(self.intent_store, self.logger)
         self.qos_manager = QoSManager(self.intent_store, self.logger)
         self.monitor_manager = MonitorManager(self.logger)
+        self.topology_manager = TopologyManager(
+            self, self.monitor_manager, self.logger)
 
         wsgi = kwargs['wsgi']
         wsgi.register(IBNRestController, {ibn_instance_name: self})

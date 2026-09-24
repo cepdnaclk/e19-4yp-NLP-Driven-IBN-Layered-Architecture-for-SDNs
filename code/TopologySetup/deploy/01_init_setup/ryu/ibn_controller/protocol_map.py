@@ -91,3 +91,12 @@ ACL_ROLE_PRIORITY = {
 
 # Offset added to DENY rules within each role band
 ACL_DENY_OFFSET = 1000
+
+# Inclusive flow-priority bands used to tell IBN rules apart in flow stats
+ACL_PRIORITY_RANGE = (20000, 41999)
+QOS_PRIORITY_RANGE = (10000, 15999)
+
+
+def in_priority_range(priority, priority_range):
+    low, high = priority_range
+    return low <= priority <= high

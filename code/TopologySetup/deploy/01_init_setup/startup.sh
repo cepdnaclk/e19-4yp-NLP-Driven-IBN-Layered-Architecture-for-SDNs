@@ -7,17 +7,27 @@ echo "Ensuring Docker networking is ready..."
 sudo systemctl restart docker
 sudo ip link set docker0 up
 
+echo "Fetching Grafana plugins ..."
+bash ./fetch_grafana_plugins.sh
+
 echo "Running docker-compose ..."
 # --build is required: the ryu service declares both `build:` and `image:`, so
 # without it compose reuses whatever custom/ryu image already exists and edits
 # to ryu/ibn_controller/*.py never reach the running controller (symptom:
 # newly-added routes such as /ibn/ui return 404). Layers are cached, so this is
 # cheap when the source has not changed.
-docker-compose up -d --build
-
-if [ $? -ne 0 ]; then
-    echo "Failed to start docker-compose services."
-    exit 1
+if ! docker-compose up -d --build; then
+    # docker-compose v1 cannot *recreate* a container on Docker >= 25
+    # (KeyError: 'ContainerConfig'), which happens when a service definition or
+    # image changed and the old containers were not removed with `make clean`.
+    # Creating from scratch works, so remove this project's containers (named
+    # volumes are kept) and try once more.
+    echo "docker-compose up failed; removing existing containers and retrying ..."
+    docker-compose rm -fs
+    if ! docker-compose up -d --build; then
+        echo "Failed to start docker-compose services."
+        exit 1
+    fi
 fi
 
 docker-compose logs -f > "$LOG_FILE" 2>&1 &

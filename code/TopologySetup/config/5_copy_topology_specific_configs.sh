@@ -66,6 +66,9 @@ find "${DEST_ROOT}/06_init_dashboards/.dashboards/" -maxdepth 1 -type f -name 'd
 cp -r "${FOLDER}/__dashboards/"* "${DEST_ROOT}/06_init_dashboards/.dashboards/" # active dashboards
 find "./common/dashboards/" -maxdepth 1 -type f -exec cp {} "${DEST_ROOT}/06_init_dashboards/.dashboards/" \; # passive dashboards
 cp "./common/grafana_admin_config.json" "${DEST_ROOT}/06_init_dashboards/.grafana_config.json"
+# Topology dashboard: imported separately by 03_import_topology_dashboard.sh, which
+# fills in the live Ryu URL, so it is kept out of .dashboards/
+cp "./common/dashboards/templates/topology_dashboard.json" "${DEST_ROOT}/06_init_dashboards/.topology_dashboard.json"
 
 # remove temporary files
 rm "${FOLDER}/__hostIpMapping.txt"

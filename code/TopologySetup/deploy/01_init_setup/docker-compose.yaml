@@ -51,6 +51,10 @@ services:
     volumes:
       - grafana-storage:/var/lib/grafana
       - ./.configs/datasources:/etc/grafana/provisioning/datasources
+      # Filled on the host by fetch_grafana_plugins.sh (see there for why). Only
+      # this plugin's folder is mounted, so Grafana can still install its own
+      # default plugins into the (writable) volume.
+      - ./.grafana-plugins/yesoreyeram-infinity-datasource:/var/lib/grafana/plugins/yesoreyeram-infinity-datasource:ro
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=admin

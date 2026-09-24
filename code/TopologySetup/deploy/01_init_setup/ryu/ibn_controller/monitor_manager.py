@@ -1,3 +1,5 @@
+import time
+
 from ryu.lib import hub
 
 
@@ -9,6 +11,7 @@ class MonitorManager(object):
         self.logger = logger
         self._flow_stats = {}   # dpid -> list of flow stat dicts
         self._port_stats = {}   # dpid -> list of port stat dicts
+        self._prev_port_sample = {}  # (dpid, port_no) -> (time, tx_bytes, rx_bytes)
         self._monitor_thread = None
 
     def start(self, datapaths_ref):
@@ -60,12 +63,28 @@ class MonitorManager(object):
 
         self._flow_stats[dpid] = stats
 
+    def _port_rates(self, dpid, stat, now):
+        """Return (tx_bps, rx_bps) since the previous sample of this port."""
+        key = (dpid, stat.port_no)
+        prev = self._prev_port_sample.get(key)
+        self._prev_port_sample[key] = (now, stat.tx_bytes, stat.rx_bytes)
+        if prev is None:
+            return 0.0, 0.0
+        elapsed = now - prev[0]
+        # Counters go backwards when a port or switch is recreated
+        if elapsed <= 0 or stat.tx_bytes < prev[1] or stat.rx_bytes < prev[2]:
+            return 0.0, 0.0
+        return ((stat.tx_bytes - prev[1]) * 8 / elapsed,
+                (stat.rx_bytes - prev[2]) * 8 / elapsed)
+
     def handle_port_stats(self, ev):
         body = ev.msg.body
         dpid = ev.msg.datapath.id
+        now = time.time()
 
         stats = []
         for stat in body:
+            tx_bps, rx_bps = self._port_rates(dpid, stat, now)
             stats.append({
                 'port_no': stat.port_no,
                 'rx_packets': stat.rx_packets,
@@ -76,6 +95,8 @@ class MonitorManager(object):
                 'tx_errors': stat.tx_errors,
                 'rx_dropped': stat.rx_dropped,
                 'tx_dropped': stat.tx_dropped,
+                'tx_bps': tx_bps,
+                'rx_bps': rx_bps,
             })
 
         self._port_stats[dpid] = stats
