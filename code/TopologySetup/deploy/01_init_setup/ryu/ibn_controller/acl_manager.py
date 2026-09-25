@@ -41,10 +41,12 @@ class ACLManager(object):
 
         for rule in rules:
             action = rule.get('action', 'deny')
-            src_ip = rule.get('source_ip')
-            dst_ip = rule.get('destination_ip')
-            src_port = rule.get('source_port')
-            dst_port = rule.get('destination_port')
+            # Both spellings are in use (the /ibn/endpoints sample uses src_ip...);
+            # silently ignoring one would widen the rule to all traffic.
+            src_ip = protocol_map.field(rule, 'source_ip', 'src_ip')
+            dst_ip = protocol_map.field(rule, 'destination_ip', 'dst_ip')
+            src_port = protocol_map.field(rule, 'source_port', 'src_port')
+            dst_port = protocol_map.field(rule, 'destination_port', 'dst_port')
             protocols = rule.get('protocols', [])
             tos = rule.get('tos')
 
@@ -138,15 +140,14 @@ class ACLManager(object):
             match = parser.OFPMatch(**match_fields)
 
             if action.lower() == 'allow':
-                actions = [parser.OFPActionOutput(ofproto.OFPP_NORMAL)]
+                # Continue to L2 forwarding, keeping the queue set in table 0
+                inst = [parser.OFPInstructionGotoTable(protocol_map.TABLE_L2)]
             else:
-                actions = []  # drop
-
-            inst = [parser.OFPInstructionActions(
-                ofproto.OFPIT_APPLY_ACTIONS, actions)]
+                inst = []  # drop
 
             mod = parser.OFPFlowMod(
                 datapath=datapath,
+                table_id=protocol_map.TABLE_ACL,
                 priority=priority,
                 match=match,
                 instructions=inst,
@@ -171,6 +172,7 @@ class ACLManager(object):
             mod = parser.OFPFlowMod(
                 datapath=datapath,
                 command=ofproto.OFPFC_DELETE,
+                table_id=ofproto.OFPTT_ALL,
                 out_port=ofproto.OFPP_ANY,
                 out_group=ofproto.OFPG_ANY,
                 match=match,

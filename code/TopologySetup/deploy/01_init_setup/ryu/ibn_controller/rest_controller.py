@@ -149,6 +149,28 @@ class IBNRestController(ControllerBase):
             return self._error_response(500, 'Topology unavailable: %s' % e)
         return self._json_response(graph)
 
+    # --- Network state ---
+
+    @route('ibn', ibn_url_base + '/state', methods=['GET'])
+    def get_state(self, req, **kwargs):
+        try:
+            state = self.ibn_app.state_manager.build_state()
+        except Exception as e:
+            self.ibn_app.logger.exception('Failed to build network state')
+            return self._error_response(500, 'State unavailable: %s' % e)
+        if req.params.get('vector') == 'only':
+            state = {'timestamp': state['timestamp'], 'vector': state['vector']}
+        return self._json_response(state)
+
+    @route('ibn', '/metrics', methods=['GET'])
+    def get_metrics(self, req, **kwargs):
+        try:
+            text = self.ibn_app.state_manager.prometheus_text()
+        except Exception as e:
+            self.ibn_app.logger.exception('Failed to render metrics')
+            return self._error_response(500, 'Metrics unavailable: %s' % e)
+        return Response(content_type='text/plain', charset='utf-8', text=text)
+
     # --- Health ---
 
     @route('ibn', ibn_url_base + '/health', methods=['GET'])
@@ -169,6 +191,8 @@ class IBNRestController(ControllerBase):
             {'method': 'GET',    'path': '/ibn/health',                'description': 'Health check'},
             {'method': 'GET',    'path': '/ibn/switches',              'description': 'List connected switches'},
             {'method': 'GET',    'path': '/ibn/topology',              'description': 'Switches, links and hosts as Node Graph nodes/edges'},
+            {'method': 'GET',    'path': '/ibn/state',                 'description': 'Whole-network state (nodes, links, queues, demand, global) and flat vector; ?vector=only'},
+            {'method': 'GET',    'path': '/metrics',                   'description': 'Prometheus metrics for the whole network state'},
             {
                 'method': 'POST',
                 'path': '/ibn/intents',
@@ -278,6 +302,21 @@ class IBNRestController(ControllerBase):
                                         'summary': {'type': 'object'},
                                     }
                                 }}}
+                            }
+                        }
+                    }
+                },
+                '/ibn/state': {
+                    'get': {
+                        'tags': ['System'],
+                        'summary': 'Whole-network state snapshot and flat state vector',
+                        'parameters': [{'name': 'vector', 'in': 'query', 'required': False,
+                                        'schema': {'type': 'string', 'enum': ['only']},
+                                        'description': 'Return only the flat vector'}],
+                        'responses': {
+                            '200': {
+                                'description': 'nodes, links, queues, demand, global and vector (names/values/mask)',
+                                'content': {'application/json': {'schema': {'type': 'object'}}}
                             }
                         }
                     }

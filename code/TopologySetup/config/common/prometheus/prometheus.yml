@@ -6,3 +6,17 @@ scrape_configs:
   - job_name: 'prometheus'
     static_configs:
       - targets: ['localhost:9090']
+
+  # Whole-network state from the Ryu IBN controller (/metrics). Targets are
+  # written at deploy time (container IPs change between runs); Prometheus
+  # picks the files up by itself, and a missing file is not an error.
+  - job_name: 'ibn-controller'
+    scrape_interval: 5s
+    file_sd_configs:
+      - files: ['/etc/prometheus/targets/ibn-controller.json']
+
+  # Queues, drops, link capacity/delay from the switches' Linux qdiscs
+  - job_name: 'ibn-dataplane'
+    scrape_interval: 5s
+    file_sd_configs:
+      - files: ['/etc/prometheus/targets/ibn-dataplane.json']

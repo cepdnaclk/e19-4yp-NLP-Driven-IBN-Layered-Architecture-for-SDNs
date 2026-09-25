@@ -75,6 +75,41 @@ QOS_PROFILES = {
     },
 }
 
+# OpenFlow pipeline
+#   table 0  classification: LLDP, ARP, QoS intents, DSCP -> queue class map
+#   table 1  ACL: deny drops, allow continues
+#   table 2  L2 learning (simple_switch_13)
+# set_queue in table 0 survives the goto, so every forwarded packet leaves
+# through the egress queue it was classified into.
+TABLE_CLASSIFY = 0
+TABLE_ACL = 1
+TABLE_L2 = 2
+
+# Egress queues configured by 07_init_qos/init_queues.sh
+QUEUE_BEST_EFFORT = 0
+QUEUE_HIGH = 1
+QUEUE_MEDIUM = 2
+QUEUE_LOW = 3
+
+# Baseline classification of all traffic by DSCP (QoS intents override it)
+DSCP_CLASS_PRIORITY = 5000
+DSCP_QUEUE_MAP = {
+    46: QUEUE_HIGH,    # voip  EF
+    34: QUEUE_HIGH,    # video AF41
+    18: QUEUE_MEDIUM,  # http  AF21
+    16: QUEUE_MEDIUM,  # ssh   CS2
+    48: QUEUE_MEDIUM,  # mail  CS6
+    8:  QUEUE_LOW,     # db    CS1
+    10: QUEUE_LOW,     # ftp   AF11
+}
+
+# Queue a QoS intent's traffic is steered into, by intent priority
+QOS_PRIORITY_QUEUE = {
+    'high': QUEUE_HIGH,
+    'medium': QUEUE_MEDIUM,
+    'low': QUEUE_LOW,
+}
+
 # Priority levels for QoS flow rules
 QOS_PRIORITY_MAP = {
     'high': 15000,
@@ -95,6 +130,14 @@ ACL_DENY_OFFSET = 1000
 # Inclusive flow-priority bands used to tell IBN rules apart in flow stats
 ACL_PRIORITY_RANGE = (20000, 41999)
 QOS_PRIORITY_RANGE = (10000, 15999)
+
+
+def field(config, *names):
+    """First value present under any of the given key spellings."""
+    for name in names:
+        if config.get(name) is not None:
+            return config[name]
+    return None
 
 
 def in_priority_range(priority, priority_range):
