@@ -84,6 +84,10 @@ To provide a comprehensive understanding of the proposed Intent-Based Networking
 
 This architecture consists of multiple layers, each responsible for processing and enforcing user-defined intents within an SDN-driven environment. The data flow begins with natural language input and ends with policy enforcement and feedback loops, ensuring adaptability and optimization.
 
+#### High-Level Architecture
+
+![NLP-Driven IBN Layered High Level Architecture](images/sys_archi_v2.png)
+
 #### Module Breakdown
 The proposed IBN Architecture comprises the following key modules:
 
@@ -91,29 +95,35 @@ The proposed IBN Architecture comprises the following key modules:
    - Serves as the entry point for defining network policies in natural language.
    - Preprocesses user input and forwards it to NLP layers.
 
-2. **Entity Extraction Layer**  
-   - Extracts relevant entities from user inputs using AI-driven techniques.
-   - Identifies configuration deployment requests or network queries.
-   - Converts extracted information into structured data for further processing.
+2. **Knowledge Retrieval and Contextualization Layer**  
+   This layer retrieves and contextualizes relevant network knowledge to support accurate interpretation and translation of user intents into network configurations. It consists of the following components:
 
-3. **Structured Intent Generation Layer**  
+   - Knowledge Base: Maintains a collection of predefined natural language network intents and their corresponding network configurations. Intent descriptions are converted into vector embeddings using Sentence Transformers and indexed using FAISS to enable semantic similarity-based retrieval.
+   - Intent Retriever: Converts incoming user intents into vector embeddings and retrieves the top-k most semantically similar intent-configuration pairs from the knowledge base.
+   - Context Reranker: Employs a cross-encoder model to evaluate the relevance of retrieved examples against the original user intent and reranks them to provide more relevant contextual information to the configuration generator.
+   - ACL Retriever: Retrieves existing Access Control List (ACL) rules relevant to the requested intent. This enables the system to consider previously enforced access policies and identify potential conflicts when generating new network configurations.
+   - Network Telemetry Retriever: Retrieves current network performance metrics and operational state, providing real-time network context for configuration generation and parameter selection.
+   - Reasoning and Network Configuration Generator: Combines the original user intent with retrieved intent-configuration examples, reranked contexts, existing ACL rules, and network telemetry. These inputs are provided to an LLM, which generates structured network configurations according to a predefined JSON schema. Reasoning constraints are incorporated to ensure that generated configurations remain consistent with the user intent and available network information.
+   - Feedback Refinement Pipeline: Incorporates user corrections and feedback to continuously improve the knowledge base. Corrected configurations can be processed and stored as additional intent-configuration examples, improving the system's ability to handle future network requests.
+
+4. **Structured Intent Generation Layer**  
    - Uses Large Language Models (LLMs) to map extracted entities to predefined network policy templates.
    - Generates structured policies in formats such as YAML or JSON for validation before enforcement.
 
-4. **Policy Optimization Layer**  
+5. **Policy Optimization Layer**  
    - Employs Machine Learning (ML) and Reinforcement Learning (RL) to optimize policy parameters dynamically.
    - Utilizes real-time telemetry data for continuous network efficiency improvements.
 
-5. **Intent Enforcement Layer**  
+6. **Intent Enforcement Layer**  
    - Translates optimized policies into SDN-compatible rules, including flow rules, routing configurations, QoS policies, and ACL rules.
    - Pushes structured policies to the SDN controller for enforcement.
 
-6. **Control Layer**  
+7. **Control Layer**  
    - Houses the SDN controller for executing intent-driven policies.
    - Collects real-time performance metrics through the Southbound Interface (SBI).
    - Provides telemetry feedback to ML/NLP layers for improved decision-making.
 
-7. **Middlebox Layer**  
+8. **Middlebox Layer**  
    - Fine-tunes network configurations within programmable middleboxes.
    - Resolves conflicts before final enforcement and feeds telemetry data back to ML/RL modules for continuous refinement.
 
@@ -161,10 +171,58 @@ To validate the proposed system, a network emulation environment is built using 
 The implementation is designed to ensure scalability, adaptability, and efficiency in intent-based SDN environments.
 
 ## Results and Analysis
-Stay tuned — we are currently analyzing experimental results and will share performance insights soon!
+
+### 1. Configuration Generation Performance
+
+The configuration generation performance was evaluated using Pass@1 scores across different network intent types, comparing four LLMs under two generation approaches: Raw (without retrieval-augmented context) and RAG (with retrieval-augmented generation).
+
+**Table 1. Pass@1 Scores by Intent Type, Model, and Generation Method**
+
+| Intent Type | Claude Opus 4.5 (Raw) | Claude Opus 4.5 (RAG) | GPT 5.4 (Raw) | GPT 5.4 (RAG) | Gemini 2.5 Pro (Raw) | Gemini 2.5 Pro (RAG) | DeepSeek v3.2 (Raw) | DeepSeek v3.2 (RAG) |
+|:---|---:|---:|---:|---:|---:|---:|---:|---:|
+| QoS (basic) | 0% | 0% | 30% | 100% | 90% | 100% | 50% | 50% |
+| QoS (voip) | 0% | 20% | 90% | 100% | 80% | 100% | 40% | 100% |
+| QoS (web) | 0% | 50% | 90% | 90% | 90% | 90% | 40% | 80% |
+| QoS (ftp) | 0% | 100% | 80% | 100% | 60% | 100% | 10% | 60% |
+| ACL (http-deny) | 100% | 100% | 100% | 100% | 100% | 100% | 80% | 90% |
+| ACL (voip-deny) | 100% | 100% | 70% | 100% | 100% | 100% | 80% | 90% |
+| ACL (voip-allow) | 0% | 40% | 0% | 70% | 10% | 60% | 0% | 0% |
+| **Average** | **29%** | **59%** | **66%** | **94%** | **76%** | **93%** | **43%** | **67%** |
+
+### 2. Network Configuration Deployment Time
+
+Deployment time was evaluated across three network topology configurations: Collapsed Core, Spine Leaf, and Fat Tree. The evaluation considers different natural language intents belonging to Logs, QoS, and ACL categories.
+
+**Table 2. Deployment Time Breakdown by Intent Type and Topology Complexity (seconds)**
+
+| Intent Type | Natural Language Intent | Collapsed Core (s) | Spine Leaf (s) | Fat Tree (s) | Average per Intent (s) | Average per Intent Type (s) |
+|:---|:---|---:|---:|---:|---:|---:|
+| Logs | Track any unusual activity on our Database servers for past 30 minutes. | 0.726 | 1.034 | 1.317 | 1.026 | 1.111 |
+| Logs | Monitor last five minutes of CPU usage of all hosts. | 0.728 | 1.338 | 1.241 | 1.102 | |
+| Logs | Give me an overview of Network throughput of the network for last 24 hours. | 0.817 | 1.226 | 1.569 | 1.204 | |
+| QoS | I wanna lower the priority of SSH traffic in the network. | 5.691 | 10.833 | 24.014 | 13.513 | 10.567 |
+| QoS | Prioritize http traffic from now on. | 4.094 | 7.689 | 22.189 | 11.324 | |
+| QoS | Don't give file transfers too much or too little priority, just keep it balanced. | 3.528 | 7.131 | 9.933 | 6.864 | |
+| ACL | Lets block all HTTP traffic headed to web server at 192.168.0.1, no exceptions. | 0.196 | 0.367 | 0.446 | 0.336 | 0.234 |
+| ACL | Voice calls should be blocked. Sip server at 192.168.1.1 | 0.174 | 0.222 | 0.218 | 0.205 | |
+| ACL | Allow all audio calls | 0.155 | 0.165 | 0.164 | 0.160 | |
+| **Average per Topology (s)** | | **1.790** | **3.334** | **6.788** | | |
+
+### 3. Key Observations
+
+- **Impact of RAG:** Retrieval-augmented generation improves the average Pass@1 scores across all evaluated models. GPT 5.4 achieves the highest average score of 94% with RAG, followed closely by Gemini 2.5 Pro at 93%.
+- **Model Performance:** GPT 5.4 and Gemini 2.5 Pro demonstrate the strongest overall configuration generation performance when supported by retrieved contextual information.
+- **Topology Complexity:** Average deployment time increases with topology complexity, from 1.790 seconds for Collapsed Core to 3.334 seconds for Spine Leaf and 6.788 seconds for Fat Tree.
+- **Intent Complexity:** ACL configurations have the lowest average deployment time (0.234 seconds), followed by Logs (1.111 seconds), while QoS configurations require the highest average deployment time (10.567 seconds).
 
 ## Conclusion
-Stay tuned — final conclusions and key takeaways will be updated upon completion of ongoing evaluations.
+The transition from Software-Defined Networking (SDN) to Intent-Based Networking (IBN) has significantly improved the scalability, automation, and adaptability of modern network infrastructures. However, existing IBN frameworks still face challenges such as intent ambiguity, limited contextual understanding, and insufficient adaptability to evolving network demands.
+
+Our proposed architecture, integrated with a user-friendly chatbot interface and the ONOS SDN controller, addresses these limitations by leveraging advanced Large Language Models (LLMs) and an Agentic RAG-based approach. This improves the interpretation of high-level user intents while increasing the transparency of decision-making.
+
+The effectiveness of the proposed system was validated through a comprehensive testbed comprising multiple network topologies designed to reflect real-world scenarios with diverse traffic patterns and service requirements. The results demonstrate that the proposed Agentic RAG-based IBN architecture provides intuitive and efficient network management aligned with business goals.
+
+Future work will focus on enabling direct flow rule generation for network control without relying on SDN vendor-specific frameworks, optimizing network configurations using dedicated Machine Learning (ML) models, and extending support for legacy network devices.
 
 ## Publications
 Stay tuned — our research papers and publications will be listed here once published.
